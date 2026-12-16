@@ -1,4 +1,4 @@
-# LumaConductor 2.0
+# LumaConductor 2.0.1
 
 Design an xLights show in your browser. Start with music or a silent animation, compare three generated takes, then tune individual props on a layered timeline. The editor runs locally on your computer.
 
@@ -8,9 +8,9 @@ Design an xLights show in your browser. Start with music or a silent animation, 
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.0/LumaConductor-2.0-Setup.exe) | Includes Python, unsigned installer |
-| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.0/LumaConductor-2.0-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
-| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.0/LumaConductor-2.0-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
+| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.1/LumaConductor-2.0.1-Setup.exe) | Includes Python, unsigned installer |
+| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.1/LumaConductor-2.0.1-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
+| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.1/LumaConductor-2.0.1-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
 
 [Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-2.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-2.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
 

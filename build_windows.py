@@ -63,7 +63,7 @@ def build():
     compiler = (
         Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     )
-    output = Path.cwd() / "LumaConductor-2.0-Setup.exe"
+    output = Path.cwd() / "LumaConductor-2.0.1-Setup.exe"
     with tempfile.TemporaryDirectory() as temp:
         archive = Path(temp) / "bundle.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:

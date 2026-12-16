@@ -569,7 +569,7 @@ if __name__ == "__main__":
     with LocalServer(("127.0.0.1", 0), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(
-            f"LumaConductor 2.0   {url}\nKeep this window open. Press Ctrl+C to quit.",
+            f"LumaConductor 2.0.1   {url}\nKeep this window open. Press Ctrl+C to quit.",
             flush=True,
         )
         if "--no-browser" not in sys.argv:

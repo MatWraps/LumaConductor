@@ -753,7 +753,9 @@ function openExport(send = false) {
   stop();
   const media = session.song || session.silent;
   const ready = !session.demo && media;
-  $("mode").querySelector("[value=fseq]").disabled = send;
+  // The Windows-only FSEQ option is removed on macOS and Linux.
+  const fseqOption = $("mode").querySelector("[value=fseq]");
+  if (fseqOption) fseqOption.disabled = send;
   if (send && $("mode").value === "fseq") $("mode").value = "exact";
   $("destination").options[1].disabled = !session.connection;
   $("destination").value = session.connection ? "show" : "home";
