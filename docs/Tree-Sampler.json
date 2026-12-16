@@ -1,0 +1,152 @@
+{
+  "version": 5,
+  "manual": true,
+  "duration": 48,
+  "palette": "Polar lights",
+  "colors": [
+    "#04d0e7",
+    "#a2f6ff",
+    "#ee4bbd",
+    "#852aff",
+    "#ffffff"
+  ],
+  "effects": [
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83
+  ],
+  "bars": 2,
+  "bpm": 120,
+  "offset": 0,
+  "fade": false,
+  "intensity": 96,
+  "style": "Snow Globe",
+  "dynamics": 20,
+  "hitMix": [
+    0,
+    0,
+    0
+  ],
+  "auto": false,
+  "clips": [
+    {
+      "target": "Trees",
+      "start": 0,
+      "end": 192,
+      "pick": "Polar lights",
+      "effect": 74,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 192,
+      "end": 384,
+      "pick": "First snow",
+      "effect": 75,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 384,
+      "end": 576,
+      "pick": "Holly",
+      "effect": 76,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 576,
+      "end": 768,
+      "pick": "Cherry frost",
+      "effect": 77,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 768,
+      "end": 960,
+      "pick": "Solar flare",
+      "effect": 78,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 960,
+      "end": 1152,
+      "pick": "Monochrome",
+      "effect": 79,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 1152,
+      "end": 1344,
+      "pick": "Polar lights",
+      "effect": 80,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 1344,
+      "end": 1536,
+      "pick": "Aurora",
+      "effect": 81,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 1536,
+      "end": 1728,
+      "pick": "Candy cane",
+      "effect": 82,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    },
+    {
+      "target": "Trees",
+      "start": 1728,
+      "end": 1920,
+      "pick": "Royal gold",
+      "effect": 83,
+      "speed": 1,
+      "opacity": 100,
+      "blend": "Replace",
+      "lane": 1
+    }
+  ],
+  "tones": {},
+  "models": []
+}
