@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+*.xsq
+*.fseq
+*.gled
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+xlights_*.xml
+PrismCue Exports/
+design.json
+PrismCue-*.json

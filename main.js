@@ -1,0 +1,11 @@
+import { startApp } from "./app.js";
+import { setupBench, preference } from "./workbench.js";
+import { setupArrange } from "./arrange.js";
+import { setupProjects } from "./projects.js";
+import { setupCinema } from "./cinema.js";
+await preference().catch(() => {});
+startApp();
+setupBench();
+setupArrange();
+setupProjects();
+setupCinema();

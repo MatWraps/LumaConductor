@@ -1,0 +1,251 @@
+header {
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 10px 1.6%;
+}
+header button {
+  padding-inline: 10px;
+}
+#projectBtn,
+#movieBtn,
+#mixBtn {
+  color: var(--mint);
+}
+#projectName,
+#mixName {
+  width: 100%;
+  background: #0e1220;
+  border: 1px solid #404867;
+  font: inherit;
+  padding: 12px;
+  color: white;
+  border-radius: 9px;
+  margin-bottom: 12px;
+}
+#recentProjects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 10px;
+  max-height: 42vh;
+  overflow: auto;
+}
+#projects {
+  width: min(725px, 95vw);
+}
+#recentProjects button {
+  text-align: left;
+  overflow: hidden;
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+}
+#recentProjects strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#recentProjects small {
+  color: var(--sub);
+}
+#recentProjects img,
+#movieResult {
+  width: 100%;
+  border-radius: 6px;
+  background: #090c16;
+}
+#actionsMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 245px;
+  padding: 7px;
+  border-radius: 12px;
+  box-shadow: 0 12px 48px #000a;
+}
+#actionsMenu::backdrop {
+  background: #07091524;
+}
+#actionsMenu button {
+  width: 100%;
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 9px;
+  font-size: 13px;
+  white-space: normal;
+}
+#actionsMenu button:hover {
+  background: #28404a;
+  color: var(--mint);
+}
+#lanes .protected {
+  box-shadow: inset 0 -3px #ffce64;
+}
+#lanes .protected:before {
+  content: "◆ ";
+  color: #ffe7a4;
+}
+#snapKind {
+  width: 72px;
+  margin: 0;
+  padding: 4px;
+  font-size: 12px;
+}
+#rangeBtn {
+  color: var(--mint);
+}
+.mini {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 9px 0;
+}
+.mini button {
+  font-size: 12px;
+  padding: 7px;
+}
+#genRegion,
+.mini button[aria-pressed="true"] {
+  color: var(--mint);
+}
+#genRegion.partial {
+  background: #18433f;
+  border-radius: 6px;
+  padding: 8px;
+}
+.inspector {
+  background: #111523;
+  border-radius: 10px;
+  border: 1px solid #323a51;
+  padding: 12px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.inspector summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #a7e6da;
+}
+.inspector label {
+  margin: 9px 0;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.inspector label button {
+  margin-left: auto;
+}
+.inspector button {
+  font-size: 11px;
+  padding: 4px 7px;
+}
+.inspector input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.inspector b {
+  font-size: 12px;
+  color: #b2a3ff;
+}
+.points {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.points button {
+  color: #7af3d6;
+}
+#effects > button {
+  position: relative;
+  white-space: normal;
+  overflow: hidden;
+  min-width: 0;
+  line-height: 1.35;
+}
+#effects > button:before {
+  display: none;
+}
+#effects canvas {
+  display: block;
+  width: 100%;
+  height: 46px;
+  margin-bottom: 7px;
+  border-radius: 5px;
+  pointer-events: none;
+}
+#effects i {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  background: #050914dd;
+  cursor: pointer;
+  font: 19px/26px "Segoe UI Symbol";
+  color: #ffdb82;
+  text-align: center;
+  width: 27px;
+  border-radius: 5px;
+}
+#effects i:hover {
+  background: #423312;
+}
+#mixStrip {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 15px;
+}
+#mixStrip div {
+  min-width: 0;
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  cursor: grab;
+}
+#mixStrip input {
+  height: 72px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+#mixBtn {
+  margin-top: 8px;
+}
+#relayRows {
+  max-height: 50vh;
+  overflow: auto;
+  margin-bottom: 15px;
+}
+#relayRows .row {
+  margin: 5px;
+}
+#relayRows button {
+  padding: 5px 10px;
+}
+#movieResult {
+  max-height: 40vh;
+}
+#composer .inspector label {
+  display: flex;
+  margin-top: 8px;
+}
+#composer .inspector input[type="range"] {
+  width: 55%;
+  margin-left: auto;
+}
+@media (max-width: 1260px) {
+  header button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  header {
+    padding: 6px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .tools button {
+    padding: 4px;
+    font-size: 11px;
+  }
+}

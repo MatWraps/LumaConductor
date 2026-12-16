@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>LumaConductor · Sequence studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+    <link rel="stylesheet" href="studio2.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="36"
+          height="36"
+          viewBox="0 0 36 36"
+          fill="none"
+          stroke-width="3.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
+          <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
+        >LumaConductor <small>2.0</small>
+      </div>
+      <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
+        >User guide ↗</a
+      >
+      <div class="grow"></div>
+      <div class="actionSet">
+        <button id="projectBtn">Projects</button
+        ><button id="movieBtn">Video</button>
+        <button id="libraryBtn">Library</button
+        ><button id="recover" title="Restore an autosaved session">
+          Recover</button
+        ><button id="loadDesign">Load design</button
+        ><button id="saveDesign">Save design</button>
+      </div>
+      <button id="export">Export</button
+      ><button id="send" class="primary">Send to xLights ↗</button>
+    </header>
+    <main>
+      <div class="workspace">
+        <div class="row linkbar">
+          <span id="linkStatus">Demo layout</span
+          ><button id="refresh" hidden>Refresh layout</button>
+          <div class="grow"></div>
+          <select id="takes" aria-label="Sequence version" hidden></select
+          ><button hidden id="uncompose">Undo generation</button
+          ><button id="compose">✦ Auto Generate</button>
+        </div>
+        <div class="sources">
+          <button id="layout" class="file">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 11L12 3L21 11V21H15V14H9V21H3Z" /></svg
+            ><span
+              ><small>LAYOUT</small
+              ><b id="layoutName">Demo neighborhood</b></span
+            ><span class="swap">Change</span>
+          </button>
+          <button id="song" class="file">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 10V14M8 6V18M13 2V22M18 7V17M23 10V14" /></svg
+            ><span
+              ><small id="trackKind">AUDIO</small
+              ><b id="songName">Neon Drift · Demo</b></span
+            ><span class="swap">Change</span>
+          </button>
+          <button id="newAnimation" title="Create a sequence without audio">
+            ＋ Animation
+          </button>
+        </div>
+        <section class="stage">
+          <div class="stagebar">
+            <span class="live"></span
+            ><select id="focusProp" aria-label="Select prop to edit"></select
+            ><button hidden id="clearProp">× Whole show</button
+            ><button id="solo" hidden>Close-up</button>
+            <div class="grow"></div>
+            <button id="camera" hidden>Fit props</button
+            ><button id="models"></button
+            ><button
+              id="expand"
+              title="Toggle full screen"
+              aria-label="Toggle full screen"
+            >
+              ⛶
+            </button>
+          </div>
+          <div class="view">
+            <canvas id="preview"></canvas
+            ><span id="blankHint"
+              >Empty timeline · Choose Auto Generate or drag an effect onto a
+              slot</span
+            >
+          </div>
+          <div class="caption">
+            <span id="sceneName"></span><button id="edit">Edit scene</button>
+            <div class="grow"></div>
+            <label
+              class="previewLift"
+              title="Brighten dim lights in the preview only. Set to 0% for original levels."
+              >Preview boost
+              <input
+                id="previewLift"
+                type="range"
+                min="0"
+                max="100"
+                value="45"
+                step="5"
+                aria-label="Brighten dim lights in preview only"
+              /><output id="liftValue" for="previewLift">45%</output></label
+            ><span id="nodes"></span>
+          </div>
+        </section>
+        <div
+          id="divider"
+          role="separator"
+          tabindex="0"
+          aria-orientation="horizontal"
+          aria-label="Resize timeline"
+          title="Drag up for a larger timeline · Double-click to reset"
+        >
+          <i></i>
+        </div>
+        <section class="deck">
+          <div class="transport">
+            <button id="start" aria-label="Return to start">|◀</button
+            ><button
+              id="play"
+              aria-label="Play or pause"
+              aria-keyshortcuts="Space"
+              title="Play / pause (Space)"
+            >
+              ▶
+            </button>
+            <span id="time"></span><span class="muted" id="duration"></span
+            ><label id="loopLabel" hidden
+              ><input type="checkbox" id="loopPreview" checked />Loop</label
+            >
+            <div class="grow"></div>
+            <label
+              ><input id="bpm" type="number" min="30" max="400" step="any" />
+              BPM</label
+            >
+            <div class="tempoButtons">
+              <button id="halfTempo" title="Halve the tempo">÷2</button
+              ><button id="doubleTempo" title="Double the tempo">×2</button
+              ><button id="tapTempo" title="Tap along with at least four beats">
+                Tap tempo
+              </button>
+            </div>
+            <label
+              >Offset
+              <input id="offset" type="number" min="0" max="2000" step="1" />
+              ms</label
+            >
+          </div>
+          <div class="row tools">
+            <button id="addLayer">＋ Layer</button
+            ><button id="editClip" disabled>Edit</button
+            ><button id="deleteClip" disabled>Delete</button
+            ><button id="undo">Undo</button
+            ><button id="redo" disabled>Redo</button
+            ><label><input id="snap" checked type="checkbox" /> Snap</label
+            ><select id="snapKind" aria-label="Snap to">
+              <option>Beat</option>
+              <option>Bar</option>
+              <option>Edges</option></select
+            ><button id="rangeBtn">Loop range</button
+            ><button id="actions">Actions</button>
+            <div class="grow"></div>
+            <label><input id="auto" type="checkbox" /> Music accents</label
+            ><label title="Keep the playhead visible during playback"
+              ><input type="checkbox" checked id="follow" /> Follow</label
+            >
+            <div class="zoomGroup">
+              <button id="less" aria-label="Zoom out">−</button
+              ><button id="zoom" title="Fit entire song">1×</button
+              ><button id="more" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div id="clipNote">
+            Ctrl + wheel to zoom · Shift + wheel to pan · Double-click to edit
+          </div>
+          <div
+            id="scroll"
+            aria-label="Timeline, Control and wheel to zoom, Shift and wheel to pan"
+          >
+            <div id="tracks">
+              <div id="songTrack">
+                <canvas
+                  id="wave"
+                  aria-label="Seek through the song"
+                  tabindex="0"
+                ></canvas>
+                <div id="ruler"></div>
+              </div>
+              <div id="lanes"></div>
+              <div id="needle"></div>
+            </div>
+          </div>
+          <div id="propRows" aria-label="Prop timeline overview"></div>
+        </section>
+        <div class="bottom">
+          <span id="info" role="status"
+            >Click a prop to edit its effects. Layout and wiring come from
+            xLights.</span
+          >
+          <div class="grow"></div>
+          <span id="saveState" role="status">Local session</span>
+        </div>
+      </div>
+      <aside>
+        <div class="row">
+          <h2 id="heading">Show design</h2>
+          <button id="reset">Reset</button>
+        </div>
+        <nav class="panelTabs" aria-label="Design controls">
+          <button
+            id="designTab"
+            aria-pressed="true"
+            aria-controls="designPanel"
+          >
+            Design</button
+          ><button
+            id="musicTab"
+            aria-pressed="false"
+            aria-controls="musicPanel"
+          >
+            Music</button
+          ><button
+            id="effectsTab"
+            aria-pressed="false"
+            aria-controls="effectsPanel"
+          >
+            Effects
+          </button>
+        </nav>
+        <div id="designPanel">
+          <div class="group">
+            <small>STYLE</small>
+            <div class="options" id="styles"></div>
+          </div>
+          <div class="group">
+            <div class="row">
+              <small>COLOR SCOPE</small
+              ><label
+                ><input type="checkbox" id="cycle" /> Rotate per scene</label
+              >
+            </div>
+            <select id="scope" aria-label="Color scope"></select
+            ><select id="palette" aria-label="Color palette"></select>
+            <div id="colors"></div>
+            <button id="inherit" hidden>Use show colors</button>
+          </div>
+          <div class="group">
+            <small>CHANGE EFFECT EVERY</small>
+            <div class="options" id="bars"></div>
+            <label class="fade"
+              ><input id="fade" type="checkbox" checked /> Fade between
+              scenes</label
+            >
+          </div>
+          <button id="showFades"></button>
+          <div class="tipCard">
+            <b>Working on one prop?</b>
+            <p>
+              Click it in the preview to focus the controls. Click empty space
+              to return to the whole show.
+            </p>
+            <a href="guide.html#design" target="_blank" rel="noopener"
+              >Styles and colors ↗</a
+            >
+          </div>
+        </div>
+        <div id="musicPanel" hidden>
+          <div class="group">
+            <div class="row">
+              <small>INTENSITY</small><output id="level"></output>
+            </div>
+            <input
+              type="range"
+              min="5"
+              max="100"
+              id="intensity"
+              aria-label="Intensity"
+            />
+            <div class="row dynamics">
+              <small title="How strongly brightness follows the music"
+                >DYNAMICS</small
+              ><output id="responseLevel"></output>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              id="dynamics"
+              aria-label="Dynamics"
+              title="Pull back in quiet passages and emphasize drops"
+            />
+          </div>
+          <div
+            class="group mixer"
+            id="liveHits"
+            title="Briefly brighten effects on musical attacks. Meters show detected hits, even when the sliders are off."
+          ></div>
+          <div class="tipCard">
+            <b>Follow the beat</b>
+            <p>
+              Intensity sets brightness. Dynamics follows loud and quiet
+              sections. Music Hits briefly lifts brightness on each attack.
+            </p>
+            <p>
+              Watch the meters as you play. Kick and Snare set starting mixes.
+              Off clears all three bands.
+            </p>
+            <a href="guide.html#music" target="_blank" rel="noopener"
+              >Tune the response ↗</a
+            >
+          </div>
+        </div>
+        <div id="effectsPanel" hidden>
+          <div class="row mini">
+            <button id="starFx">★ Favorites</button
+            ><button id="recentFx">Recent</button
+            ><button id="relayBtn">Prop order</button>
+          </div>
+          <input
+            type="search"
+            id="findFx"
+            placeholder="Search all 92 effects"
+            aria-label="Search all effects"
+            autocomplete="off"
+          />
+          <div class="group">
+            <div class="row">
+              <select id="applyMode" aria-label="Apply effects to">
+                <option>Rotation</option>
+                <option>This scene</option></select
+              ><button id="only">Use bank</button
+              ><button id="all">All 92</button>
+            </div>
+            <div id="banks"></div>
+            <div class="dragTip">
+              Rotation toggles the pool. This scene changes the clip at the
+              playhead.
+            </div>
+            <div id="effects"></div>
+          </div>
+          <p id="emptyFx" hidden>No effects match. Try “star” or “sweep”.</p>
+          <div class="tipCard">
+            <b>Place an effect</b>
+            <p>
+              Drag a result onto a clip to replace it, or onto the new layer
+              area to stack effects.
+            </p>
+            <a href="guide.html#timeline" target="_blank" rel="noopener"
+              >Timeline shortcuts ↗</a
+            >
+          </div>
+        </div>
+      </aside>
+    </main>
+    <input hidden type="file" id="xml" accept=".xml" /><input
+      hidden
+      type="file"
+      id="music"
+      accept=".wav,.mp3,.ogg,.flac,.m4a"
+    /><input hidden type="file" id="design" accept=".json" />
+    <dialog id="manage">
+      <div class="row">
+        <h2>Layout models</h2>
+        <button id="done">Done</button>
+      </div>
+      <p>
+        Roles group props for Auto Generate and shared templates. Override any
+        match below.
+      </p>
+      <p id="groups"></p>
+      <div id="modelList"></div>
+      <p id="skips"></p>
+    </dialog>
+    <dialog id="fadeDialog">
+      <h2 id="fadeHeading">Whole show fades</h2>
+      <p>Apply after all layers at the beginning and end of the song.</p>
+      <div class="fadeBox" id="masterFades"></div>
+      <div class="row">
+        <button id="cancelFades">Cancel</button>
+        <div class="grow"></div>
+        <button class="primary" id="applyFades">Apply</button>
+      </div>
+    </dialog>
+    <dialog id="animationDialog">
+      <h2>New animation</h2>
+      <p>
+        Start with an empty timeline on the current layout. Save any design you
+        want to keep first.
+      </p>
+      <div class="fields">
+        <label
+          >Length · seconds<input
+            id="animLength"
+            type="number"
+            min="1"
+            max="1800"
+            value="30"
+            step="1"
+        /></label>
+        <label
+          >Motion tempo · BPM<input
+            id="animTempo"
+            type="number"
+            min="30"
+            max="400"
+            value="120"
+            step="any"
+        /></label>
+      </div>
+      <p>
+        Use the grid to place effects or choose Auto Generate. No audio is
+        required. Loop repeats the preview only.
+      </p>
+      <p role="alert" id="animError"></p>
+      <div class="row">
+        <button id="animCancel">Cancel</button>
+        <div class="grow"></div>
+        <button id="animCreate" class="primary">Create animation</button>
+      </div>
+    </dialog>
+    <dialog id="paletteBrowser">
+      <div class="row">
+        <h2>Color palettes</h2>
+        <div class="grow"></div>
+        <button id="paletteCancel">Close</button>
+      </div>
+      <div class="row">
+        <input
+          id="paletteQuery"
+          placeholder="Search by event, league, city or team"
+          type="search"
+          aria-label="Search palettes"
+        /><span id="paletteTotal"></span>
+      </div>
+      <div id="paletteFamilies"></div>
+      <button id="mixBtn">＋ Design a palette</button>
+      <div id="favoriteError" role="alert"></div>
+      <div id="paletteChoices"></div>
+      <div class="row">
+        <button id="paletteDefault" hidden>Use automatic colors</button>
+        <p>
+          Star a palette to save it. Click its colors to apply it. Team colors
+          are LED interpretations.
+        </p>
+      </div>
+    </dialog>
+    <dialog id="musicEditor">
+      <div class="row">
+        <h2>Edit song section</h2>
+        <button id="musicCancel">Cancel</button>
+      </div>
+      <p>
+        Changes apply to all versions. Existing clips stay in place. Auto
+        Generate uses the new timing.
+      </p>
+      <label>Section type<select id="musicType"></select></label>
+      <div class="fields">
+        <label
+          >Start · seconds<input
+            type="number"
+            step=".025"
+            min="0"
+            id="musicStart" /></label
+        ><label
+          >End · seconds<input type="number" step=".025" min="0" id="musicEnd"
+        /></label>
+      </div>
+      <p>
+        Moving an edge also resizes its neighbor. To delete this section, merge
+        its time into a neighbor.
+      </p>
+      <div class="row">
+        <button id="musicPrev">Merge into previous</button
+        ><button id="musicDelete">Merge into next</button
+        ><button id="musicSplit">Split in half</button>
+      </div>
+      <p id="musicError" role="alert"></p>
+      <div class="row">
+        <button id="musicReset">Restore detected sections</button>
+        <div class="grow"></div>
+        <button id="musicApply" class="primary">Apply</button>
+      </div>
+    </dialog>
+    <dialog id="editor">
+      <h2 id="editTitle">Edit scene</h2>
+      <p>
+        Delete leaves an empty slot. Use rotation restores the automatic
+        pattern, or clears the slot in a manual sequence.
+      </p>
+      <label for="editFx">Effect</label
+      ><select id="editFx"></select>
+      <label for="editPalette">Palette</label
+      ><select id="editPalette"></select>
+      <div class="speedBox">
+        <div class="row">
+          <label for="sceneSpeed">Motion speed</label
+          ><output for="sceneSpeed"></output>
+          <div class="grow"></div>
+          <button type="button" title="Half the current speed">Half</button
+          ><button type="button" title="Normal speed">1×</button
+          ><button type="button" title="Double the current speed">
+            Double
+          </button>
+        </div>
+        <input type="range" id="sceneSpeed" min="0.1" max="4" step="0.025" />
+        <div class="speedHint"></div>
+      </div>
+      <details id="sceneParams" class="inspector"></details>
+      <div class="fadeBox" id="sceneFades"></div>
+      <div class="mixer" id="sceneHits"></div>
+      <div class="row">
+        <button id="deleteBase">Delete</button
+        ><button id="clearEdit">Use rotation</button
+        ><button id="cancelEdit">Cancel</button
+        ><button id="applyEdit" class="primary">Apply</button>
+      </div>
+    </dialog>
+    <dialog id="layer">
+      <div class="row">
+        <h2 id="layerTitle">Add layer</h2>
+        <button id="cancelLayer">Close</button>
+      </div>
+      <div class="fields">
+        <label>Effect<select id="layerFx"></select></label
+        ><label>Target<select id="target"></select></label>
+        <label>Blend<select id="blend"></select></label
+        ><label>Palette<select id="layerPalette"></select></label>
+        <label
+          >Start · seconds<input
+            type="number"
+            id="from"
+            min="0"
+            step=".025" /></label
+        ><label
+          >End · seconds<input type="number" id="until" step=".025"
+        /></label>
+        <label class="wideOpacity"
+          >Opacity <output id="strengthVal"></output
+          ><input id="strength" type="range" min="1" max="100"
+        /></label>
+      </div>
+      <div class="row" id="layerColors"></div>
+      <div class="speedBox">
+        <div class="row">
+          <label for="speed">Motion speed</label><output for="speed"></output>
+          <div class="grow"></div>
+          <button type="button" title="Half the current speed">Half</button
+          ><button type="button" title="Normal speed">1×</button
+          ><button type="button" title="Double the current speed">
+            Double
+          </button>
+        </div>
+        <input type="range" id="speed" min="0.1" max="4" step="0.025" />
+        <div class="speedHint"></div>
+      </div>
+      <details id="layerParams" class="inspector"></details>
+      <div class="fadeBox" id="layerFades"></div>
+      <div class="mixer" id="layerHits"></div>
+      <p id="hint">Change a swatch for clip-specific colors.</p>
+      <div class="row">
+        <button id="remove">Delete</button><button id="copy">Duplicate</button
+        ><button id="fill">Full song</button
+        ><button class="primary" id="commit">Apply layer</button>
+      </div>
+    </dialog>
+    <dialog id="connect">
+      <div class="row">
+        <h2>xLights layout</h2>
+        <button id="dismiss">Close</button>
+      </div>
+      <p id="connection">
+        Import the layout saved by xLights. Save layout changes in xLights
+        before refreshing.
+      </p>
+      <button id="lastShow" class="primary">Import last xLights show</button>
+      <button id="browseShow">Choose show…</button>
+      <p>On other platforms, use an XML file for preview and XSQ export.</p>
+      <button id="offline">Import XML only</button>
+    </dialog>
+    <dialog id="actionsMenu"></dialog>
+    <dialog id="composer">
+      <div class="row">
+        <h2>Auto Generate</h2>
+        <button id="cancelCompose">Close</button>
+      </div>
+      <div class="composerGrid">
+        <div>
+          <p id="musicSummary"></p>
+          <p id="genRegion"></p>
+          <details class="inspector" open>
+            <summary>Direction</summary>
+            <label
+              >Effect variety<input
+                id="variety"
+                type="range"
+                min="0"
+                max="100"
+                value="55" /></label
+            ><label
+              ><input type="checkbox" id="favColors" /> Favorite palettes
+              only</label
+            ><label
+              ><input type="checkbox" id="favEffects" /> Favorite effects
+              only</label
+            ><label
+              ><input type="checkbox" checked id="themes" /> Repeat musical
+              themes</label
+            ><label
+              ><input type="checkbox" checked id="anticipate" /> Anticipate
+              builds and drops</label
+            >
+          </details>
+          <label for="autoStyle">Default style</label
+          ><select id="autoStyle"></select>
+          <label>Intensity <output id="powerVal"></output></label
+          ><input type="range" id="power" min="5" max="100" />
+          <div id="audioDynamics">
+            <label>Dynamics <output id="contrastVal"></output></label
+            ><input type="range" id="contrast" min="0" max="100" />
+            <p class="contrastHelp">
+              Higher settings dim quiet passages and accent the first beat of a
+              drop. Intensity sets overall brightness.
+            </p>
+            <div class="mixer" id="autoHits"></div>
+          </div>
+          <label
+            ><input type="checkbox" id="parts" checked /> Coordinate trees,
+            matrices and coro props</label
+          >
+          <p>
+            Compare three versions after generating. Switch versions above the
+            preview. Undo generation restores your original design.
+          </p>
+          <label
+            ><input id="myRotation" type="checkbox" /> Use my rotation and
+            colors as default</label
+          ><button class="primary" id="generate">Generate 3 versions</button>
+          <p id="planError" role="alert"></p>
+        </div>
+        <div>
+          <div class="splitControls">
+            <div>
+              <label for="styleGrid">Split song by</label>
+              <select id="styleGrid">
+                <option value="0">Music sections</option>
+                <option value="2">2 bars</option>
+                <option value="4">4 bars</option>
+                <option value="8">8 bars</option>
+                <option value="16">16 bars</option>
+                <option value="32">32 bars</option>
+              </select>
+            </div>
+            <div>
+              <label for="paletteMode">Section colors</label>
+              <select id="paletteMode">
+                <option value="vary">Vary each section</option>
+                <option value="repeat">Repeat colors by section type</option>
+                <option value="single">One palette for the whole show</option>
+              </select>
+            </div>
+          </div>
+          <div id="oneColor" hidden>
+            <button id="fixedPick">
+              <span id="fixedSwatches" class="paletteStrip"></span
+              ><span id="fixedName"></span> · Browse palettes
+            </button>
+          </div>
+          <div id="sectionDetails">
+            <div class="row">
+              <strong id="sectionCount" class="grow"></strong
+              ><button id="suggestStyles">Suggest styles</button
+              ><button id="resetStyles">Reset styles</button>
+            </div>
+            <p id="sectionHint">
+              Choose a style for any row. Auto colors follow the style.
+              Suggestions replace the style choices below.
+            </p>
+            <div id="sectionList"></div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="render">
+      <h2 id="exportTitle">Export sequence</h2>
+      <p id="summary"></p>
+      <input id="title" maxlength="64" aria-label="Sequence title" />
+      <div id="modes">
+        <label for="destination">Save in</label
+        ><select id="destination">
+          <option value="home">My home folder</option>
+          <option value="show">Linked xLights show folder</option>
+        </select>
+        <p id="locationHint"></p>
+        <label for="mode">Format</label
+        ><select id="mode">
+          <option value="exact">Exact · one RGB clip per prop</option>
+          <option value="split">Exact · separate clips by scene</option>
+          <option value="native">Editable · native xLights effects</option>
+          <option value="fseq">FSEQ · render with xLights</option>
+        </select>
+        <p id="note"></p>
+      </div>
+      <label id="playOption" hidden
+        ><input type="checkbox" id="autoplay" /> Start playback in the new
+        xLights window</label
+      ><progress hidden id="progress" max="1"></progress>
+      <p id="message"></p>
+      <div class="row">
+        <button id="close">Close</button
+        ><button class="primary" id="create">Create sequence</button>
+      </div>
+    </dialog>
+    <dialog id="library">
+      <div class="row">
+        <h2>Style &amp; choreography library</h2>
+        <button id="libClose">Close</button
+        ><button id="pack">Export pack</button>
+      </div>
+      <p>
+        Presets stay on this computer. Share a JSON file without music, layout
+        files or channel settings.
+      </p>
+      <label
+        >Preset name
+        <input id="presetName" maxlength="54" placeholder="My preset"
+      /></label>
+      <div class="libBox">
+        <b>Style</b>
+        <p>
+          Save the current rotation, palettes, effect colors, scene length,
+          intensity, dynamics and music hits. Apply to rebuild the base rotation
+          and keep existing overlays.
+        </p>
+        <button id="saveStyle">Save style</button>
+      </div>
+      <div class="libBox">
+        <b>Choreography</b>
+        <p>
+          Capture the base effects and layers in a music section. Named targets
+          become prop roles. Select a prop first to capture just its look.
+        </p>
+        <label for="segment">Music section</label
+        ><select id="segment"></select>
+        <button id="savePattern">Save section</button>
+        <button
+          id="saveEffect"
+          title="Click a timeline clip before opening Library"
+        >
+          Save selected effect
+        </button>
+      </div>
+      <div class="row">
+        <button id="readPreset">Import JSON</button
+        ><select aria-label="Saved presets" id="shelf"></select>
+      </div>
+      <input type="file" id="presetFile" hidden accept=".json" />
+      <p id="libStatus" role="status"></p>
+      <div class="row">
+        <button id="usePreset" class="primary">Apply</button
+        ><button id="sharePreset">Download JSON</button
+        ><button id="forgetPreset">Remove</button>
+      </div>
+    </dialog>
+    <dialog id="mapping">
+      <div class="row">
+        <h2>Match design to layout</h2>
+        <button id="cancelMap">Cancel</button>
+      </div>
+      <p id="mapInfo"></p>
+      <div class="row"><b>Current prop</b><b>Use effects from</b></div>
+      <div id="mapList"></div>
+      <p id="mapNote"></p>
+      <button class="primary" id="applyMap">Load mapped design</button>
+    </dialog>
+    <dialog id="recoveryDialog">
+      <div class="row">
+        <h2>Recover a session</h2>
+        <button id="recoveryClose">Close</button>
+      </div>
+      <p>
+        Autosaves include all generated versions and edits. Load the same layout
+        before restoring. Music sequences also need the original audio.
+        Animations open without music.
+      </p>
+      <select id="snapshots" aria-label="Saved sessions"></select>
+      <p id="recoveryNote" role="status"></p>
+      <button id="resume" class="primary">Restore versions</button>
+    </dialog>
+    <dialog id="mixerDialog">
+      <h2>Palette designer</h2>
+      <p>
+        Drag swatches to reorder. Click a color to edit it. The fifth color
+        controls highlights.
+      </p>
+      <input
+        id="mixName"
+        maxlength="48"
+        placeholder="Name your palette"
+        aria-label="Palette name"
+      />
+      <div id="mixStrip"></div>
+      <div class="row mini">
+        <button id="complement">Complementary</button
+        ><button id="variation">Variation</button
+        ><button id="photoBtn">From image…</button
+        ><input
+          type="file"
+          id="photo"
+          accept="image/png,image/jpeg,image/webp"
+          hidden
+        />
+      </div>
+      <label
+        >Saturation<input
+          type="range"
+          min="0"
+          max="200"
+          id="saturation" /></label
+      ><label
+        >Brightness<input type="range" min="5" max="180" id="brightness"
+      /></label>
+      <p id="mixNote" role="status"></p>
+      <div class="row">
+        <button id="cancelMix">Cancel</button
+        ><button class="primary" id="saveMix">Save and apply</button>
+      </div>
+    </dialog>
+    <dialog id="relayDialog">
+      <h2>Prop relay</h2>
+      <p>Choose the travel order for the Prop relay effect.</p>
+      <div id="relayRows"></div>
+      <button id="cancelRelay">Cancel</button
+      ><button class="primary" id="applyRelay">Use order</button>
+    </dialog>
+    <dialog id="projects">
+      <div class="row">
+        <h2>Projects</h2>
+        <div class="grow"></div>
+        <button id="projectClose">Close</button>
+      </div>
+      <input
+        id="projectName"
+        placeholder="Project name"
+        aria-label="Project name"
+        maxlength="80"
+      />
+      <div class="row mini">
+        <button class="primary" id="projectSave">Save snapshot</button
+        ><button id="projectDownload">Download .luma</button
+        ><button id="projectOpen">Open .luma</button
+        ><input id="projectFile" type="file" accept=".luma" hidden /><button
+          id="historyBtn"
+        >
+          Autosave history
+        </button>
+      </div>
+      <p id="projectNote" role="status"></p>
+      <h3>Recent snapshots</h3>
+      <div id="recentProjects"></div>
+      <p>
+        <a href="quick.html" target="_blank" rel="noopener"
+          >Quick start & testing ↗</a
+        >
+      </p>
+    </dialog>
+    <dialog id="cinema">
+      <h2>Preview video</h2>
+      <p>1280 × 720 · Full show · One pass</p>
+      <select id="movieType" aria-label="Video format"></select>
+      <p id="movieStatus"></p>
+      <video id="movieResult" hidden controls playsinline></video>
+      <div class="row mini">
+        <button id="exitMovie">Close</button
+        ><button class="primary" id="record">Record preview</button
+        ><button hidden id="downloadMovie">Download video</button>
+      </div>
+    </dialog>
+  </body>
+</html>
