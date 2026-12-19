@@ -122,7 +122,7 @@ for (let i = 0; i < fx.length; i++) {
   assert(show.scenes.at(-1).end === 680, "last scene");
   for (const m of layout.models) {
     const a = new Uint8ClampedArray(m.points.length * 3);
-    paint(m, 10, show, a);
+    paint(m, i>=121&&i<=126?show.scenes[0].end-2:10, show, a);
     assert(
       a.some((x) => x > 0),
       fx[i] + " output",
@@ -611,4 +611,4 @@ import { splitLocked } from "./arrange.js";
   }
 }
 results.textContent =
-  "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, timing, gaps, layers and all 92 effects";
+  "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, timing, gaps, layers and all " + fx.length + " effects";

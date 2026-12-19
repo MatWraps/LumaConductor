@@ -1,3 +1,5 @@
+import { profiles } from "./profiles.js";
+import {signatures,signature,isReveal,revealDistance} from "./signature.js";
 import { parameters, spatial, spatialNames } from "./spatial.js";
 import { palettes, rotateColor } from "./colors.js";
 import { megaNames, megaPattern } from "./mega.js";
@@ -88,6 +90,10 @@ const fx = [
   "Tri prism",
   ...megaNames,
   ...spatialNames,
+  "Snowman", "Gift wrap", "Bell swing", "Hearth", "Star topper", "Peppermint twist",
+  "Signal loss", "Flatline", "Turntable", "Echo trail", "Standby",
+  "Laser curtain", "Crossed lasers", "Fan of light", "Laser cage", "Chasing beams", "Diamond pulse", "Turning frames", "Star portal", "Hex tunnel", "Traveling halo",
+  ...signatures,
 ];
 const banks = {
   Show: [0, 10],
@@ -100,7 +106,10 @@ const banks = {
   Music: [58, 66],
   Stage: [66, 74],
   "Mega trees": [74, 84],
-  "Whole house": [84, 92],
+  "Whole house": [84, 92, 103, 113, 121, 127],
+  "Story": [92,98],
+  Signature: [113,127],
+  "Sound cues": [98,103],
 };
 const presets = {
   Cosmic: ["Aurora", 78, 4, [0, 1, 10, 3, 4, 5, 7, 15]],
@@ -114,11 +123,14 @@ const presets = {
   Broadway: ["Royal gold", 81, 4, [69, 66, 27, 50, 51, 24, 56, 10]],
   Glacier: ["First snow", 54, 4, [53, 45, 67, 43, 55, 3, 18, 5]],
   Carnival: ["Supernova", 89, 2, [71, 73, 7, 28, 57, 46, 15, 54]],
+  "Laser show": ["Blacklight", 88, 2, [103,108,104,109,105,110,106,111,107,112]],
+  "Modern Christmas": ["Candy cane", 80, 2, [0,9,17,52,67,84,97,96]],
   "Snow Globe": ["Polar lights", 78, 2, [9, 18, 1, 52, 0, 45, 2, 67]],
   Afterburn: ["Solar flare", 88, 2, [90, 86, 84, 89, 10, 15, 91, 7]],
   "Deep orbit": ["Deep space", 77, 4, [87, 88, 85, 84, 18, 89, 91, 34]],
   "Garden party": ["Blush and sage", 55, 8, [89, 67, 1, 5, 46, 0, 18]],
   Noir: ["Monochrome", 70, 4, [72, 56, 69, 65, 50, 55, 37, 70]],
+  ...Object.fromEntries(Object.entries(profiles).map(([name,p])=>[name,p.preset])),
 };
 function bounds(points, key) {
   let lo = Infinity,
@@ -675,11 +687,20 @@ function renderLayer(
   const drive =
     (1 + depth * ((show.drive?.[frame] ?? 1) - 1)) *
     hitBoost(show.hits, scene.hitMix ?? cfg.hitMix, frame);
+  const gentle=scene.effect>=113&&scene.effect<=126;
+  const opening=isReveal(scene.effect);
+  // Rotation follows speed, but the opening always finishes at the clip end.
+  const progress=clamp((age+elapsed)/Math.max(1,scene.end-scene.start+elapsed-1));
+  const spin=TAU*(opts.Turns??(scene.effect===126?0:.95))*progress*(scene.speed||1)*direction;
+  const cs=Math.cos(spin),sn=Math.sin(spin);
+  const ox=opts["Origin X"]??.5,oy=opts["Origin Y"]??.5,aspect=opts.Aspect??1;
+  const extent=opening?Math.hypot(Math.max(ox,1-ox)*aspect,Math.max(oy,1-oy)):1;
+  const size=extent*(.26*progress+.99*progress**2.3);
   const gain =
     power *
     Math.max(transition, Math.min(1, hit * 1.45)) *
     drive *
-    (0.56 + 0.38 * energy + 0.35 * Math.max(hit, pulse));
+    (gentle ? .96+.08*energy : .56 + .38 * energy + .35 * Math.max(hit, pulse));
   const turn = (scene.source ?? index) % 2 ? -1 : 1,
     phase = beat * turn,
     shift = Math.floor(beat / 4 + 10000) % 4;
@@ -694,7 +715,106 @@ function renderLayer(
     let k = 0,
       lum = 0,
       white = 0;
-    if (scene.effect >= 84) {
+    let reveal=1;
+    if(opening){
+      const dx=(X-ox)*aspect,dy=Y-oy;
+      const rx=dx*cs-dy*sn, ry=dx*sn+dy*cs;
+      const dist=revealDistance(scene.effect,rx,ry,opts.Points);
+      const width=extent*(opts.Width??.033);
+      const gap=size-dist;
+      const rim=Math.exp(-((gap/width)**2));
+      const echo=Math.exp(-(((size*.68-dist)/width)**2))*clamp((progress-.18)*5);
+      reveal=clamp(gap/(width*1.3));
+      const light=clamp(progress*14);
+      k=.59*X+.32*Y+.48*progress;
+      lum=light*(.73*rim+.45*echo+(overlay?0:reveal*(.64+.3*sin(TAU*(k+t*.13)) )));
+      white=light*.99*rim;
+      if(scene.effect===124){
+        const angle=Math.atan2(rx,ry);
+        const glint=Math.pow(.5+.5*Math.cos(angle),14);
+        k+=angle/TAU+1;
+        white*=.24+.76*glint;
+        lum+=light*glint*.45*echo;
+      }
+    }else if(gentle){
+      [k,lum,white]=signature(scene.effect,p,tree,!grid,m.role==="Tree 360",t,
+        (age+elapsed)/40*(scene.speed||1)*direction,opts,energy);
+    } else if (scene.effect >= 98 && scene.effect <= 102) {
+      const progress=clamp(age/Math.max(1,scene.end-scene.start-1));
+      const sweep=progress*direction*(scene.speed||1);
+      const row=Math.floor(h*16), x=detail?u:2*X-1;
+      const glow=(d,w)=>clamp(1-abs(d)/w);
+      if(scene.effect===98){
+        // Stagger the interrupted scan lines between fixtures.
+        const packet=Math.floor(local*3+rank*.31);
+        const fragment=hash(row*13+Math.floor(x*4)+packet*11+rank*7);
+        const fail=hash(rank*8+packet)<progress*.48;
+        const tick=packet+(packet%5===3?-2:0);
+        k=fract(.13*row+.11*tick);
+        lum=fail||fragment<.15+.5*progress?0:
+          (.13+.77*beam(h*2.1+.15*x+.19*tick,.23))*(.63+.37*energy);
+        white=fail?0:glow(h-fract(tick*.23),.064)*(.5+.5*hit);
+      } else if(scene.effect===99){
+        white=glow(h-.5,tree?.049:.036);
+        lum=.12*glow(h-.5,.12);
+      } else if(scene.effect===100){
+        const spin=sin(sweep*Math.PI)*1.26;
+        const ring=(detail?theta:angle)*3+spin+(detail?dist:r)*.63;
+        k=fract(ring/3);lum=.86*beam(ring,.2);white=.68*beam(ring-.18,.057);
+      } else if(scene.effect===101){
+        for(let bounce=0;bounce<3;bounce++){
+          const time=(sweep-bounce/3)*3;
+          if(time<0||time>=1)continue;
+          k=bounce*.25;
+          lum=glow(X-time,.31)*Math.pow(.64,bounce);
+          white=glow(X-time,.078)*Math.pow(.52,bounce);
+        }
+      } else {
+        // Power drains from the center. A status light survives on the pole.
+        lum=glow(r-progress*4,.09)*clamp(1-progress*4);
+        if(m.role==="Matrix"&&h<.065&&x<0)lum+=.27+.13*sin(local*2);
+      }
+      if(!overlay)lum+=.027;
+    } else if (scene.effect >= 92 && scene.effect <= 97) {
+      const x = detail ? u : X*2-1, y = h, z = Math.abs(x);
+      const band = (n,w) => clamp(1-Math.abs(n)/w);
+      const stripe = (n,w) => band(fract(n+.5)-.5,w);
+      if (scene.effect === 92) {
+        const a = x - .09*sin(local/4), b = y - .025*sin(local/2);
+        const snow = Math.min(Math.hypot(a/.7,(b-.21)/.20),Math.hypot(a/.49,(b-.54)/.14));
+        white = clamp((1-snow)*12) * clamp(((age/Math.min(72,(scene.end-scene.start)*.65))-b)*6);
+        if (Math.abs(a)<.105 && (Math.abs(b-.2)<.028 || Math.abs(b-.30)<.028) ||
+            Math.abs(Math.abs(a)-.20)<.105 && Math.abs(b-.58)<.032) white=0;
+        if ((b>.67 && b<.82 && Math.abs(a)<.42) || (Math.abs(b-.67)<.023 && Math.abs(a)<.62) ||
+            (Math.abs(b-.40)<.035 && Math.abs(a)<.63) || (Math.abs(b-.52)<.02 && a>=0 && a<.31)) {
+          k=b<.45?.5:0;lum=clamp((age/Math.min(72,(scene.end-scene.start)*.65)-b)*6);white=0;
+        }
+      } else if(scene.effect===93) {
+        const ribbon = Math.min(z/.18, Math.abs(y-.34)/.055);
+        k=y>.34?0:.5;lum=y<.67?.74:0;
+        if(y<.67 && ribbon<1){lum=0;white=.96}
+        white+=band(Math.hypot((z-.32)/.3,(y-.73)/.12)-1,.38)*(.65+.35*pulse);
+      } else if(scene.effect===94) {
+        const a=Math.abs(x-.23*sin(local/2)*(1-y));
+        lum=band(a-.28-.85*(.74-y)**2,.14)*(y>.24&&y<.74);
+        white=band(y-.26,.05)*(a<.62)+band(Math.hypot(a,y-.18),.14);
+        k=.75;
+      } else if(scene.effect===95) {
+        const heat=.52+.17*sin(x*.72+local*.25)+.11*sin(x*1.7-local*.4)+.19*energy;
+        lum=.1+.9*clamp((heat-y)*4);k=.78+.22*y;
+        white=.57*stripe(y-local*.21+seed,.043)*y;
+      } else if(scene.effect===96) {
+        const a=x*.42,b=(y-.57)*1.25;
+        white=clamp((.29+.078*Math.cos(5*Math.atan2(b,a)-1.57)-Math.hypot(a,b))*24)*(.73+.27*pulse);
+        lum=.55*stripe(y*3+x*x*.23-local*.10,.12);k=.5;
+      } else {
+        const d=2.45*y-.33*x-.22*local;
+        k=stripe(d,.22)>0?0:.5;
+        lum=.06+.92*Math.max(stripe(d,.17),stripe(d-.5,.15));white=.88*stripe(d-.19,.05);
+      }
+      // Keep a fine background shimmer visible on sparse outlines.
+      lum+=.035+.055*stripe(seed+local*.12,.06);
+    } else if (scene.effect >= 84) {
       [k, lum, white] = spatial(
         scene.effect,
         X,
@@ -1312,6 +1432,12 @@ function renderLayer(
       } else {
         const b = rgb[pos],
           alpha = (scene.opacity / 100) * amount;
+        if(opening){
+          // Mask only the underlying pixels on this target. At the end they pass through untouched.
+          const edge=out*clamp((1-progress)*9);
+          rgb[pos++]=Math.min(255,b*(1-alpha*(1-reveal))+edge*alpha);
+          continue;
+        }
         const merged =
           scene.blend === "Add"
             ? b + out

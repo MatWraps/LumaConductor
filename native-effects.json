@@ -366,5 +366,145 @@
   "Prop relay": [
     "SingleStrand",
     "E_NOTEBOOK_SSEFFECT_TYPE=Chase,E_CHOICE_SingleStrand_Colors=Palette,E_CHOICE_Chase_Type1=Left-Right,E_SLIDER_Number_Chases=3,E_SLIDER_Color_Mix1=35,E_TEXTCTRL_Chase_Rotations={cycles}"
+  ],
+  "Snowman": [
+    "Snowflakes",
+    "E_SLIDER_Snowflakes_Count=35,E_SLIDER_Snowflakes_Type=2,E_SLIDER_Snowflakes_Speed=9,E_CHOICE_Falling=Falling & Accumulating"
+  ],
+  "Gift wrap": [
+    "Butterfly",
+    "E_CHOICE_Butterfly_Colors=Palette,E_SLIDER_Butterfly_Chunks=6,E_SLIDER_Butterfly_Style=5,E_SLIDER_Butterfly_Speed={speed}"
+  ],
+  "Bell swing": [
+    "Wave",
+    "E_CHOICE_Wave_Type=Sine,E_CHOICE_Fill_Colors=Palette,E_CHECKBOX_Mirror_Wave=0,E_SLIDER_Thickness_Percentage=12,E_TEXTCTRL_Wave_Speed={rate}"
+  ],
+  "Hearth": [
+    "Color Wash",
+    "E_TEXTCTRL_ColorWash_Cycles={cycles},E_CHECKBOX_ColorWash_VFade=1,E_CHECKBOX_ColorWash_CircularPalette=1"
+  ],
+  "Star topper": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Star,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0,E_SLIDER_Shape_Points=5"
+  ],
+  "Peppermint twist": [
+    "Spirals",
+    "E_SLIDER_Spirals_Count=1,E_TEXTCTRL_Spirals_Rotation=5.0,E_TEXTCTRL_Spirals_Movement={cycles},E_SLIDER_Spirals_Thickness=85"
+  ],
+  "Signal loss": [
+    "Meteors",
+    "E_CHOICE_Meteors_Type=Palette,E_CHOICE_Meteors_Effect=Down,E_SLIDER_Meteors_Count=58,E_SLIDER_Meteors_Length=10,E_SLIDER_Meteors_Speed={speed}"
+  ],
+  "Flatline": [
+    "Bars",
+    "E_SLIDER_Bars_BarCount=1,E_TEXTCTRL_Bars_Cycles={cycles},E_CHOICE_Bars_Direction=up,E_CHECKBOX_Bars_Gradient=1"
+  ],
+  "Turntable": [
+    "Pinwheel",
+    "E_SLIDER_Pinwheel_Arms=6,E_SLIDER_Pinwheel_ArmSize=100,E_SLIDER_Pinwheel_Thickness=55,E_SLIDER_Pinwheel_Speed={speed},E_SLIDER_Pinwheel_Twist=65"
+  ],
+  "Echo trail": [
+    "Shockwave",
+    "E_SLIDER_Shockwave_Start_Radius=1,E_SLIDER_Shockwave_End_Radius=100,E_SLIDER_Shockwave_Start_Width=14,E_SLIDER_Shockwave_End_Width=20"
+  ],
+  "Standby": [
+    "Snowflakes",
+    "E_SLIDER_Snowflakes_Count=57,E_SLIDER_Snowflakes_Type=2,E_SLIDER_Snowflakes_Speed=9,E_CHOICE_Falling=Falling & Accumulating"
+  ],
+  "Laser curtain": [
+    "Bars",
+    "E_SLIDER_Bars_BarCount=1,E_TEXTCTRL_Bars_Cycles={cycles},E_CHOICE_Bars_Direction=Right,E_CHECKBOX_Bars_Gradient=1"
+  ],
+  "Crossed lasers": [
+    "Lines",
+    "E_SLIDER_Lines_Objects=3,E_SLIDER_Lines_Segments=2,E_SLIDER_Lines_Thickness=1,E_TEXTCTRL_Lines_Speed={cycles},E_SLIDER_Lines_Trails=2"
+  ],
+  "Fan of light": [
+    "Pinwheel",
+    "E_SLIDER_Pinwheel_Arms=6,E_SLIDER_Pinwheel_ArmSize=100,E_SLIDER_Pinwheel_Thickness=55,E_SLIDER_Pinwheel_Speed={speed},E_SLIDER_Pinwheel_Twist=65"
+  ],
+  "Laser cage": [
+    "Butterfly",
+    "E_CHOICE_Butterfly_Colors=Palette,E_SLIDER_Butterfly_Chunks=4,E_SLIDER_Butterfly_Style=3,E_SLIDER_Butterfly_Speed={speed}"
+  ],
+  "Chasing beams": [
+    "Fan",
+    "E_SLIDER_Fan_Num_Blades=1,E_SLIDER_Fan_Blade_Width=28,E_TEXTCTRL_Fan_Revolutions={cycles},E_CHECKBOX_Fan_Reverse=1"
+  ],
+  "Diamond pulse": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Square,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0,E_SLIDER_Shape_Rotation=45"
+  ],
+  "Turning frames": [
+    "Butterfly",
+    "E_CHOICE_Butterfly_Colors=Palette,E_SLIDER_Butterfly_Chunks=6,E_SLIDER_Butterfly_Style=5,E_SLIDER_Butterfly_Speed={speed}"
+  ],
+  "Star portal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Star,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0,E_SLIDER_Shape_Points=5"
+  ],
+  "Hex tunnel": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Hexagon,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0"
+  ],
+  "Traveling halo": [
+    "Circles",
+    "E_SLIDER_Circles_Count=3,E_SLIDER_Circles_Size=6,E_SLIDER_Circles_Speed={speed},E_CHECKBOX_Circles_Radial=1"
+  ],
+  "Silver garland": [
+    "Spirals",
+    "E_SLIDER_Spirals_Count=1,E_TEXTCTRL_Spirals_Rotation=2.5,E_SLIDER_Spirals_Thickness=55,E_TEXTCTRL_Spirals_Movement={cycles},E_CHECKBOX_Spirals_Blend=1"
+  ],
+  "Choir arches": [
+    "Wave",
+    "E_CHOICE_Wave_Type=Sine,E_CHOICE_Fill_Colors=Palette,E_CHECKBOX_Mirror_Wave=1,E_SLIDER_Thickness_Percentage=32,E_TEXTCTRL_Wave_Speed={rate}"
+  ],
+  "Drifting snow": [
+    "Snowflakes",
+    "E_SLIDER_Snowflakes_Count=57,E_SLIDER_Snowflakes_Type=2,E_SLIDER_Snowflakes_Speed=9,E_CHOICE_Falling=Falling & Accumulating"
+  ],
+  "Treetop glisten": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Star,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0,E_SLIDER_Shape_Points=5"
+  ],
+  "Firefly notes": [
+    "Snowflakes",
+    "E_SLIDER_Snowflakes_Count=17,E_SLIDER_Snowflakes_Type=1,E_SLIDER_Snowflakes_Speed={speed},E_CHOICE_Falling=Falling"
+  ],
+  "Peppermint satin": [
+    "Spirals",
+    "E_SLIDER_Spirals_Count=1,E_TEXTCTRL_Spirals_Rotation=5.0,E_TEXTCTRL_Spirals_Movement={cycles},E_SLIDER_Spirals_Thickness=85"
+  ],
+  "Silver wave": [
+    "Shockwave",
+    "E_SLIDER_Shockwave_Start_Radius=1,E_SLIDER_Shockwave_End_Radius=100,E_SLIDER_Shockwave_Start_Width=14,E_SLIDER_Shockwave_End_Width=20"
+  ],
+  "Candlelight": [
+    "Color Wash",
+    "E_TEXTCTRL_ColorWash_Cycles={cycles},E_CHECKBOX_ColorWash_VFade=1,E_CHECKBOX_ColorWash_CircularPalette=1"
+  ],
+  "Square reveal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Square,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0,E_SLIDER_Shape_Rotation=45"
+  ],
+  "Star reveal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Star,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0,E_SLIDER_Shape_Points=5"
+  ],
+  "Triangle reveal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Triangle,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0"
+  ],
+  "Circle reveal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Circle,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0"
+  ],
+  "Hexagon reveal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Hexagon,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0"
+  ],
+  "Heart reveal": [
+    "Shape",
+    "E_CHOICE_Shape_ObjectToDraw=Heart,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0"
   ]
 }

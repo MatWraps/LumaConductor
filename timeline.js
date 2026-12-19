@@ -1,4 +1,6 @@
+import { profileLabel } from "./profiles.js";
 import {
+  focusEffects, registerOverview,
   registerItem,
   resetChoices,
   single,
@@ -82,7 +84,7 @@ function resetHistory() {
   redoStack = [];
   session.chosen = null;
 }
-function snapshot() {
+function snapshot(names=[]) {
   const { arrangement, edits, clips, omit, bars, masterFade, musicSections } =
     session.cfg;
   return structuredClone({
@@ -93,19 +95,25 @@ function snapshot() {
     bars,
     masterFade,
     musicSections,
+    propStates:names.map(name=>[name,session.active.find(m=>m.name===name)?.settings||{}]),
   });
 }
-function remember() {
-  session.historyStack.push(snapshot());
+function remember(names=[]) {
+  session.historyStack.push(snapshot(Array.isArray(names)?names:[]));
   if (session.historyStack.length > 40) session.historyStack.shift();
   redoStack = [];
   session.chosen = null;
 }
-function stepHistory(back) {
+export function stepHistory(back) {
   const from = back ? session.historyStack : redoStack;
   if (!from.length) return;
-  (back ? redoStack : session.historyStack).push(snapshot());
-  Object.assign(session.cfg, from.pop());
+  const {propStates=[],...cfg}=from.pop();
+  (back ? redoStack : session.historyStack).push(snapshot(propStates.map(([name])=>name)));
+  for(const [name,settings] of propStates){
+    const m=session.active.find(m=>m.name===name);
+    if(m)m.settings=settings;
+  }
+  Object.assign(session.cfg,cfg);
   setSections(session.cfg.musicSections);
   session.chosen = null;
   update();
@@ -118,6 +126,7 @@ function slots() {
     end: s.end,
     empty: s.empty,
     source: s.source,
+    look: session.cfg.arrangement?.[i]?.look,
     edit: session.cfg.arrangement?.[i]
       ? session.cfg.arrangement[i].edit
       : session.cfg.edits?.[i],
@@ -796,6 +805,7 @@ function bindItem(b, item) {
     };
   };
 }
+import {soundMarkers} from "./acoustics.js";
 function lanes() {
   resetChoices();
   choose(null);
@@ -822,6 +832,27 @@ function lanes() {
     parent.append(b);
     return b;
   }
+  const soundTrack=$("soundTrack");
+  const marks=soundMarkers(session.master,session.show.frames);
+  soundTrack.replaceChildren();
+  soundTrack.hidden=!marks.length;
+  if(marks.length){
+    const label=document.createElement("span");
+    label.textContent="Sound cues";
+    soundTrack.append(label);
+    const tracks=[];
+    for(const mark of marks){
+      let slot=tracks.find(t=>t.end<=mark.start);
+      if(!slot){
+        const line=document.createElement("div");line.className="lane";
+        soundTrack.append(line);slot={line};tracks.push(slot);
+      }
+      const b=block(slot.line,mark,mark.label);
+      b.className="sound"+mark.label;
+      b.onclick=()=>{seek(mark.start/40);info(b.title+" · Review sound cues in Auto Generate")};
+      slot.end=mark.end;
+    }
+  }
   const numbers = {};
   for (const [i, s] of session.show.sections.entries()) {
     const n = (numbers[s.label] = (numbers[s.label] || 0) + 1);
@@ -841,7 +872,7 @@ function lanes() {
     b.className = s.empty ? "gap" : "base";
     const look = session.show.cfg.arrangement?.[i]?.look;
     if (typeof look === "string" && Object.hasOwn(presets, look)) {
-      b.title += " · " + look;
+      b.title += " · " + profileLabel(look);
       b.setAttribute("aria-label", b.title);
     }
     bindItem(b, { base: true, c: s, i });
@@ -880,7 +911,7 @@ function lanes() {
       start,
       end,
       target,
-      opacity: effect >= 74 && effect < 84 ? 100 : 85,
+      opacity: (effect >= 74 && effect < 84) || (effect>=121&&effect<=126) ? 100 : 85,
       speed: 1,
       blend: effect >= 74 && effect < 84 ? "Replace" : "Screen",
       lane,
@@ -924,7 +955,55 @@ function lanes() {
   dropHere(empty, (effect, x) =>
     newLayer(effect, x, Math.max(0, ...tracks.keys()) + 1, empty),
   );
+  $("jumpProp").hidden=!document.body.classList.contains("seeAll");
+  if(!$("jumpProp").hidden)propOverview(root,block);
   $("scroll").scrollTop = prev;
+}
+
+function propOverview(root,block){
+  const jump=$("jumpProp");
+  jump.replaceChildren(new Option("Jump to…",""),new Option("Main effects","main"),
+    ...session.active.map((m,i)=>new Option(m.name,String(i))));
+  jump.onchange=()=>{
+    const sc=$("scroll");
+    if(jump.value==="main")sc.scrollTop=0;
+    else if(jump.value!==""){
+      const stack=root.querySelectorAll(".propStack")[Number(jump.value)];
+      sc.scrollTop+=stack.getBoundingClientRect().top-$("songTrack").getBoundingClientRect().bottom;
+    }
+    jump.value="";
+  };
+  for(const m of session.active){
+    const stack=document.createElement("div");
+    stack.className="propStack";
+    stack.classList.toggle("activeProp",m===session.selected);
+    const clips=m.program.clips.filter(c=>matches(m,c.target)&&!c.except?.includes(m.name));
+    const title=button(m.name+(clips.length?"   ·   "+clips.length+" overlay"+(clips.length===1?"":"s"):"   ·   Base"),()=>{
+      selectProp(m===session.selected?null:m);$("scroll").scrollTop=0;
+    });
+    title.className="propLabel";
+    stack.append(title);
+    const tracks=new Map();
+    let filled=false;
+    function chip(key,x){
+      if(!tracks.has(key)){
+        const lane=document.createElement("div");
+        lane.className="lane";
+        tracks.set(key,lane);stack.append(lane);
+      }
+      const c=x.c,b=block(tracks.get(key),c,c.label);
+      b.className=x.base?"base":"editable";
+      b.title=m.name+" · "+b.title+(x.base?" · Base":" · "+c.target.replace(/^@/,""));
+      b.setAttribute("aria-label",b.title);
+      if(c.colors)b.style.borderLeft="3px solid rgb("+c.colors[0].join(",")+")";
+      b.onclick=()=>focusEffects(m,[x]);
+      filled=true;registerOverview(m,x,b);
+    }
+    m.program.scenes.forEach((c,i)=>{if(!c.empty)chip(-1,{base:true,c,i})});
+    for(const c of clips)chip(c.lane,{base:false,c});
+    if(!filled)title.textContent=m.name+" · Empty";
+    root.append(stack);
+  }
 }
 function setupTimeline() {
   document.addEventListener(
@@ -933,7 +1012,7 @@ function setupTimeline() {
       if (
         session.chosen &&
         !e.target.closest(
-          ".clip,.cue,#editClip,#deleteClip,#libraryBtn,dialog,#actions,#rangeBtn",
+          ".clip,.cue,#focusTools,#editClip,#deleteClip,#libraryBtn,dialog,#actions,#rangeBtn",
         )
       )
         choose(null);
@@ -995,8 +1074,9 @@ function setupDivider() {
     deck = document.querySelector(".deck");
   function resize(value) {
     const sum = stage.offsetHeight + deck.offsetHeight;
-    const min = window.innerWidth <= 700 ? 365 : 270;
+    const min = window.innerWidth <= 700 ? 385 : 320;
     const h = Math.max(min, Math.min(sum - 145, value));
+    ws.style.setProperty("--available", Math.max(min,sum-145)+"px");
     ws.style.setProperty("--deck", h + "px");
     bar.setAttribute("aria-valuenow", Math.round(h));
     bar.setAttribute("aria-valuemax", sum - 145);
@@ -1007,7 +1087,7 @@ function setupDivider() {
   bar.onpointerdown = (e) => {
     if (e.button !== 0) return;
     const y = e.clientY,
-      height = deck.offsetHeight;
+      height = parseFloat(ws.style.getPropertyValue("--deck"))||deck.offsetHeight;
     bar.setPointerCapture(e.pointerId);
     bar.classList.add("resizing");
     bar.onpointermove = (ev) => resize(height + y - ev.clientY);
@@ -1016,7 +1096,7 @@ function setupDivider() {
       bar.classList.remove("resizing");
     };
   };
-  bar.setAttribute("aria-valuemin", "270");
+  bar.setAttribute("aria-valuemin", "320");
   bar.ondblclick = () => resize(350);
   bar.onkeydown = (e) => {
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {

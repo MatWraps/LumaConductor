@@ -43,14 +43,22 @@ def options(req):
         if len(prefs["colors"]) >= 500:
             raise ValueError("Palette library full.")
         prefs["colors"][name] = colors
+    elif action == "workspace":
+        key, value = req["key"], req["value"]
+        allowed = {"mode": ("basic", "full"), "collapsed": ("true", "false"),
+                   "rows.basic": ("true", "false"), "rows.full": ("true", "false")}
+        if key not in allowed or value not in allowed[key]:
+            raise ValueError("Unknown workspace option.")
+        prefs.setdefault("workspace", {})[key] = value
     elif action in ("effects", "recent"):
         i = req["id"]
-        if type(i) != int or not 0 <= i < 92:
+        from native import CATALOG
+        if type(i) != int or not 0 <= i < len(CATALOG):
             raise ValueError("Unknown effect.")
         ids = [v for v in prefs[action] if v != i]
         if action == "recent" or req["active"]:
             ids.insert(0, i)
-        prefs[action] = ids[: 12 if action == "recent" else 92]
+        prefs[action] = ids[: 12 if action == "recent" else len(CATALOG)]
     else:
         raise ValueError("Unknown preference.")
     atomic(path, json.dumps(prefs).encode())

@@ -121,6 +121,10 @@ function selectProp(m, solo = false) {
       : "Click a prop to edit its effects. Layout and wiring come from xLights.",
   );
   sync();
+  if(!$("jumpProp").hidden && m){
+    $("jumpProp").value=String(session.active.indexOf(m));
+    $("jumpProp").onchange();
+  }else $("scroll").scrollTop=0;
 }
 function clearSelection() {
   session.selected = null;

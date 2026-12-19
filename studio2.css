@@ -249,3 +249,52 @@ header button {
     font-size: 11px;
   }
 }
+
+/* Workspace modes and effect scope */
+#sidePanel[hidden],.seeAll #propRows,#focusTools [hidden],#aiPanel[hidden],
+#paintSummary[hidden],#revealOption[hidden],#sharedEdit[hidden]{display:none!important}
+body.wide main{grid-template-columns:minmax(0,1fr)}
+#experience{width:auto;padding:7px 9px;border:1px solid #464864;border-radius:9px;background:#222438;color:#e8eaff;font:inherit;font-size:13px}
+.beginner :is(#movieBtn,#libraryBtn,#recover,#loadDesign,#saveDesign,.tempoButtons,#snapKind,#rangeBtn,.tools label:has(#auto),.transport label:has(#offset),#actions,.transport label:has(#bpm),#liveHits,#relayBtn){display:none!important}
+#aiTab {color:#cfbcff}
+#aiPanel p,#impactDialog p{font-size:13px;line-height:1.5;color:#babed7}
+#aiPanel button,#briefBox{display:block;width:100%;margin:8px 0}
+#briefBox{padding:10px;background:#101321;color:white;border:1px solid #525978;border-radius:8px;resize:vertical;box-sizing:border-box;font:inherit;font-size:13px}
+#quickIdeas button{text-align:left;font-size:12px;line-height:1.45}
+#focusTools{display:flex;gap:5px;align-items:center;margin-top:5px;flex:none}
+#focusTools button{font-size:12px;padding:5px 9px;white-space:nowrap;line-height:1.3}
+#focusTools [aria-pressed=true],#focusTools #paintPick:not(:disabled){color:#91ffe9;background:#153b39;border-color:#287a71}
+#focusTools button:disabled{opacity:.56}
+#impact{max-width:48%;overflow:hidden;text-overflow:ellipsis;margin-left:auto}
+#focusTools .shared,.scopeHint.shared{color:#ffdb98;background:#3b2c20;border-color:#936736}
+#paintSummary,.scopeHint{background:#142d32;color:#9df4ec;border-radius:8px;padding:9px 12px;font-size:13px;line-height:1.5;max-height:110px;overflow:auto;margin-bottom:8px}
+#paintSummary select{margin-top:6px;width:100%}
+#impactDialog{width:min(470px,90vw)}
+#affectedNames{display:grid;gap:6px;max-height:45vh;overflow:auto;margin-bottom:14px}
+#affectedNames button{text-align:left}
+#lanes{position:relative}
+#lanes.highlighting,#lanes.highlighting *{cursor:crosshair!important;touch-action:none;user-select:none}
+#marquee{position:absolute;border:1px solid #78ffe1;background:#58f9d338;pointer-events:none;z-index:4}
+.propStack{background:#0f111e;padding:4px 0;border-top:1px solid #32384e}
+.propStack .propLabel{position:sticky;left:0;display:block;background:transparent;border:none;color:#c2c8e2;font-size:12px;padding:4px 6px}
+.activeProp{box-shadow:inset 0 0 0 1px #50cdb3;background:#163332}
+.activeProp .propLabel{color:#85ffe0}
+.propStack .lane{height:22px;margin:2px 0}
+.propStack .lane button{cursor:pointer}
+#lanes .picked{outline:2px solid #85ffe0;outline-offset:-2px;z-index:2;filter:brightness(1.3)}
+#revealOption{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:13px}
+@media(max-width:740px){#focusTools{flex-wrap:wrap}#impact{max-width:100%;margin:0}.workspace .deck{min-height:425px}}
+body.beginner #styles,body:not(.beginner) #simpleStyle,body.beginner #soundTrack,body.beginner #propRows{display:none!important}
+#simpleStyle{width:100%;margin-top:8px}
+#songTrack #wave{height:42px}
+#songTrack #soundTrack{max-height:30px}
+#songTrack #soundTrack span{display:none}
+.seeAll .workspace .deck{flex-basis:min(calc(var(--deck,350px) + 55px),var(--available,1200px))}
+#focusTools #jumpProp{margin:0;width:108px;padding:5px;background:#171b2b;border:1px solid #384260;border-radius:7px;color:#c8d0e8;font-size:12px}
+#focusTools #impact{min-width:0}
+#focusTools #showMaster{flex-shrink:0}
+@media(max-width:980px){#focusTools{flex-wrap:wrap}}
+
+#scroll{min-height:125px}
+#propRows{max-height:50px}
+@container (max-height:175px){#songTrack #wave{height:28px}#songTrack #soundTrack{display:none}}

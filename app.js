@@ -1,3 +1,4 @@
+import { categories, profileLabel } from "./profiles.js";
 import { paletteMenu } from "./picker.js";
 import { motionSpeed } from "./studio.js";
 import { controls, defaults } from "./fades.js";
@@ -200,13 +201,14 @@ function sync() {
   update();
 }
 function update() {
+  $("simpleStyle").value=session.cfg.style;
   for (const [id, selected] of [
-    ["styles", (i) => Object.keys(presets)[i] === session.cfg.style],
+    ["styles", (i) => $("styles").children[i].dataset.profile === session.cfg.style],
     ["bars", (i) => 2 ** i === session.cfg.bars],
     ["effects", (i) => session.cfg.effects.includes(i)],
   ])
     Array.from($(id).children).forEach((b, i) =>
-      b.setAttribute("aria-pressed", selected(i)),
+      b.tagName!=="SMALL" && b.setAttribute("aria-pressed", selected(i)),
     );
   $("level").value = session.cfg.intensity + "%";
   $("responseLevel").value = (session.cfg.dynamics ?? 0) + "%";
@@ -439,6 +441,7 @@ function clearArrangement() {
   session.cfg = session.master;
   resetHistory();
 }
+import {soundMarkers} from "./acoustics.js";
 function setTrack(buffer, file) {
   if (buffer.duration > 1800 || buffer.duration < 0.5)
     throw Error("Use a song between half a second and 30 minutes.");
@@ -588,7 +591,7 @@ function draw() {
       "   ·   " +
       s.palette +
       (s.edited ? "  ✦" : "");
-  const [ctx, w, h] = canvas("preview");
+  const [ctx, w, h] = canvas(session.mirror ? "aiCanvas" : "preview");
   if (!w || !h) return;
   const solo = session.soloMode ? session.selected : null;
   const unwrap = solo?.role === "Tree 360";
@@ -611,7 +614,7 @@ function draw() {
     (unwrap ? "Unwrapped · " : "") +
     (solo ? solo.points : session.stage.pts).length.toLocaleString() +
     " nodes";
-  if (session.demo && $("blankHint").hidden)
+  if (session.demo && ($("blankHint").hidden || session.audition))
     for (let i = 0; i < 155; i++) {
       ctx.fillStyle = "rgba(184,191,255," + (0.09 + 0.27 * hash(i + 22)) + ")";
       ctx.fillRect(hash(i) * w, hash(i + 199) * h, 1.1, 1.1);
@@ -623,11 +626,11 @@ function draw() {
   const g = glow.getContext("2d");
   g.clearRect(0, 0, w, h);
   ctx.globalCompositeOperation =
-    session.demo && $("blankHint").hidden ? "lighter" : "source-over";
-  const blankPreview = !$("blankHint").hidden;
+    session.demo && ($("blankHint").hidden || session.audition) ? "lighter" : "source-over";
+  const blankPreview = !session.audition && !$("blankHint").hidden;
   const anySolo = session.active.some((m) => m.listen);
   for (const m of solo ? [solo] : session.active) {
-    paint(m, frame, m.program, m.rgb);
+    paint(m, frame, session.audition?.get(m) ?? m.program, m.rgb);
     if (!session.video && (m.mute || (anySolo && !m.listen))) m.rgb.fill(0);
     const stride = 1;
     for (let i = 0; i < m.points.length; i++) {
@@ -664,6 +667,7 @@ function draw() {
   ctx.globalCompositeOperation = "source-over";
   beginView(w, h, scale, dw, dh, solo);
   if (!session.video) markView(ctx);
+  session.mirror?.(ctx.canvas);
   $("propRows").style.setProperty(
     "--time",
     (100 * session.cursor) / session.track.duration + "%",
@@ -879,6 +883,7 @@ async function create() {
       link: session.sendMode || fseq || inShow ? session.connection.link : null,
       masterFade: session.masterShow.masterFade,
       sections: session.masterShow.sections,
+      soundCues: soundMarkers(session.master,session.masterShow.frames),
       layers: session.masterShow.clips.map(named),
       title: $("title").value,
       models: session.active.map((m) => ({
@@ -1089,7 +1094,7 @@ export function startApp() {
         type: "application/json",
       }),
     );
-    link.download = "LumaConductor-" + session.cfg.style + ".json";
+    link.download = "LumaConductor-" + profileLabel(session.cfg.style) + ".json";
     link.click();
     recordManualSave();
     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
@@ -1143,6 +1148,7 @@ export function startApp() {
     const prev = session.show.scenes[session.editing - 1];
     controls("sceneFades", s.fades, s.end - s.start, prev && !prev.empty);
     inspector("sceneParams", "editFx", s);
+    describeScope("baseImpact",{base:true,c:s,i:session.editing});
     $("editor").showModal();
   };
   $("cancelEdit").onclick = () => $("editor").close();
@@ -1227,7 +1233,7 @@ export function startApp() {
       seek(session.cursor + (e.key === "ArrowLeft" ? -1 : 1));
   };
   $("reset").onclick = () => {
-    if (!session.selected) return style("Cosmic");
+    if (!session.selected) return style("Christmas Eve");
     session.selected.settings = {};
     selectProp(session.selected, session.soloMode);
   };
@@ -1239,9 +1245,21 @@ export function startApp() {
     session.cfg.effects = fx.map((_, i) => i);
     update();
   };
-  $("styles").append(
-    ...Object.keys(presets).map((n) => button(n, () => style(n))),
-  );
+  $("simpleStyle").onchange=()=>style($("simpleStyle").value);
+  for(const [category,keys] of Object.entries(categories)){
+    const group=document.createElement("optgroup");
+    group.label=category;
+    for(const key of keys)group.append(new Option(profileLabel(key),key));
+    $("simpleStyle").append(group);
+    const heading=document.createElement("small");
+    heading.textContent=category;
+    $("styles").append(heading);
+    for(const key of keys){
+      const option=button(profileLabel(key),()=>style(key));
+      option.dataset.profile=key;
+      $("styles").append(option);
+    }
+  }
   $("bars").append(
     ...[1, 2, 4, 8].map((n) =>
       button(n + (n === 1 ? " bar" : " bars"), () => {
@@ -1303,7 +1321,7 @@ export function startApp() {
   mapLayout();
   setTrack(synth(), null);
   session.cursor = 0;
-  style("Cosmic");
+  style("Christmas Eve");
   setupRecovery();
   const sizeObserver = new ResizeObserver(draw);
   sizeObserver.observe($("preview"));
@@ -1368,3 +1386,5 @@ export function validateDesign(d) {
   )
     throw Error("Invalid LumaConductor design.");
 }
+
+import {describeScope} from "./arrange.js";

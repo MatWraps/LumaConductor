@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>LumaConductor · Sequence studio</title>
+    <title>LumaConductor 3</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
     <link rel="stylesheet" href="studio2.css" />
-  </head>
+  <link rel="stylesheet" href="assistant.css" /></head>
   <body>
     <header>
       <div class="brand">
@@ -23,7 +23,7 @@
         >
           <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
           <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
-        >LumaConductor <small>2.0.1</small>
+        >LumaConductor <small>3.0</small>
       </div>
       <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
         >User guide ↗</a
@@ -38,7 +38,8 @@
         ><button id="loadDesign">Load design</button
         ><button id="saveDesign">Save design</button>
       </div>
-      <button id="export">Export</button
+      <select id="experience" aria-label="Workspace mode"><option value="basic">Beginner</option><option value="full">Advanced</option></select>
+      <button id="togglePanel" aria-expanded="true" aria-controls="sidePanel">Hide sidebar</button><button id="export">Export</button
       ><button id="send" class="primary">Send to xLights ↗</button>
     </header>
     <main>
@@ -182,6 +183,14 @@
               ><button id="more" aria-label="Zoom in">+</button>
             </div>
           </div>
+          <div id="focusTools">
+            <button id="allTracks" aria-pressed="false">All props</button>
+            <select id="jumpProp" aria-label="Jump to prop timeline" hidden></select>
+            <button id="highlight" aria-pressed="false" title="Drag across effects to select whole clips">Highlight</button>
+            <button id="paintPick" disabled>Palette</button>
+            <button id="impact" disabled>Choose an effect</button>
+            <button id="showMaster" hidden>Whole show</button>
+          </div>
           <div id="clipNote">
             Ctrl + wheel to zoom · Shift + wheel to pan · Double-click to edit
           </div>
@@ -196,7 +205,7 @@
                   aria-label="Seek through the song"
                   tabindex="0"
                 ></canvas>
-                <div id="ruler"></div>
+                <div id="ruler"></div><div id="soundTrack" hidden></div>
               </div>
               <div id="lanes"></div>
               <div id="needle"></div>
@@ -213,7 +222,7 @@
           <span id="saveState" role="status">Local session</span>
         </div>
       </div>
-      <aside>
+      <aside id="sidePanel">
         <div class="row">
           <h2 id="heading">Show design</h2>
           <button id="reset">Reset</button>
@@ -238,11 +247,25 @@
           >
             Effects
           </button>
+          <button id="aiTab" aria-pressed="false" aria-controls="aiPanel">✦ AI</button>
         </nav>
+        <div id="aiPanel" hidden>
+          <div class="group"><small>MAKE A SEQUENCE</small>
+          <button id="directShow" class="primary">AI Director</button>
+          <p>Follow changes in the music, give props separate parts and review sound or lyric cues before generating.</p>
+          <button id="phraseShow">Choreographer</button>
+          <p>Arrange by musical phrase with your choice of styles and palettes.</p></div>
+          <div class="group"><small>CHANGE THIS SHOW</small>
+          <textarea id="briefBox" rows="3" maxlength="900" aria-label="Describe your edit" placeholder="Add slow gold ribbons to the trees…"></textarea>
+          <button id="askLuma">✦ Open Luma AI</button>
+          <p>Preview your edits before applying. Start with offline commands or choose a model in the assistant.</p></div>
+          <div class="group"><small>TRY A REQUEST</small>
+          <div id="quickIdeas"></div></div>
+        </div>
         <div id="designPanel">
           <div class="group">
             <small>STYLE</small>
-            <div class="options" id="styles"></div>
+            <select id="simpleStyle" aria-label="Show style"></select><div class="options" id="styles"></div>
           </div>
           <div class="group">
             <div class="row">
@@ -331,7 +354,7 @@
           <input
             type="search"
             id="findFx"
-            placeholder="Search all 92 effects"
+            placeholder="Search all effects"
             aria-label="Search all effects"
             autocomplete="off"
           />
@@ -341,7 +364,7 @@
                 <option>Rotation</option>
                 <option>This scene</option></select
               ><button id="only">Use bank</button
-              ><button id="all">All 92</button>
+              ><button id="all">All effects</button>
             </div>
             <div id="banks"></div>
             <div class="dragTip">
@@ -370,6 +393,9 @@
       id="music"
       accept=".wav,.mp3,.ogg,.flac,.m4a"
     /><input hidden type="file" id="design" accept=".json" />
+    <dialog id="impactDialog"><div class="row"><h2>Props affected</h2><button id="closeImpact">Close</button></div>
+      <p id="impactText"></p><div id="affectedNames"></div>
+      <button id="sharedEdit" class="primary">Select shared effect</button></dialog>
     <dialog id="manage">
       <div class="row">
         <h2>Layout models</h2>
@@ -430,7 +456,7 @@
         <button id="animCreate" class="primary">Create animation</button>
       </div>
     </dialog>
-    <dialog id="paletteBrowser">
+    <dialog id="paletteBrowser"><div id="paintSummary" hidden></div>
       <div class="row">
         <h2>Color palettes</h2>
         <div class="grow"></div>
@@ -494,7 +520,7 @@
       </div>
     </dialog>
     <dialog id="editor">
-      <h2 id="editTitle">Edit scene</h2>
+      <div class="scopeHint" id="baseImpact"></div><h2 id="editTitle">Edit scene</h2>
       <p>
         Delete leaves an empty slot. Use rotation restores the automatic
         pattern, or clears the slot in a manual sequence.
@@ -528,6 +554,7 @@
       </div>
     </dialog>
     <dialog id="layer">
+      <div class="scopeHint" id="layerImpact"></div><p id="revealHelp" hidden>This shape uncovers lower layers. Set strength to 100% for a black start. Use Exact or FSEQ to preserve the reveal.</p>
       <div class="row">
         <h2 id="layerTitle">Add layer</h2>
         <button id="cancelLayer">Close</button>
@@ -595,6 +622,48 @@
         <h2>Auto Generate</h2>
         <button id="cancelCompose">Close</button>
       </div>
+      <section id="director">
+        <div class="row"><label for="method">Generation</label>
+        <select id="method"><option value="quick">Quick Generate</option><option value="phrase">Choreographer</option><option value="director">AI Director · offline</option></select>
+        </div>
+        <div class="row profilePick">
+          <label>Category<select id="showCategory"></select></label>
+          <label>Show profile<select id="autoStyle" aria-describedby="profileHint"></select></label>
+        </div>
+        <p id="profileHint"></p>
+        <div id="directorNotes" hidden>
+        <label id="revealOption"><input type="checkbox" id="autoReveal" checked> Shape reveals on major transitions</label>
+        <p id="directorHelp"></p>
+        <section id="creative" hidden>
+          <div><label for="freedom">Creative Freedom</label><output for="freedom" id="freedomValue"></output></div>
+          <input id="freedom" type="range" min="0" max="3" step="1" value="1" aria-describedby="freedomHint">
+          <div class="freedomStops"><button type="button">Conservative</button><button type="button">Balanced</button><button type="button">Expressive</button><button type="button">Unhinged</button></div>
+          <p id="freedomHint"></p>
+        </section>
+        <section id="scanPanel" hidden>
+          <div class="row"><button type="button" id="scanWords">Find lyric cues</button>
+          <span id="wordStatus" role="status">Optional local Whisper setup · See User guide</span></div>
+          <details id="wordReview" hidden><summary>Review lyric cues</summary>
+          <p>Checked cues join the next generation. Listen and adjust seconds if needed. Manually entered cues take priority.</p>
+          <div id="wordRows"></div></details>
+        </section>
+        <details><summary>Manual words and cues · optional</summary>
+          <textarea id="lyrics" rows="4" maxlength="60000" placeholder="0:04 bells&#10;0:23 snow&#10;1:02 snowman&#10;1:16 fire"></textarea>
+          <div class="row"><button id="cueLoad">Load LRC / TXT</button><input hidden type="file" id="cueFile" accept=".lrc,.txt">
+          <button id="clearCues">Clear</button></div>
+          <p>Use one time per line. Keywords include count, treetops, glisten, bells, snow, snowman, heart, fire, star, gift, walk and burst. Cues stay on this computer.</p>
+        </details>
+        <div id="sounds" hidden>
+          <label><input type="checkbox" id="useSounds" checked> Sound Effects Intelligence</label>
+          <details id="soundReview"><summary>Review sound cues</summary>
+            <p>Suggestions run on this device. Check the timing by ear before generating. Rescan replaces the list.</p>
+            <div class="row"><button type="button" id="soundScan">Scan song</button><button type="button" id="soundAdd">+ At playhead</button><button type="button" id="soundStop">Stop audio</button></div>
+            <p id="soundStatus" aria-live="polite"></p>
+            <p>Use · Sound · Start (s) · Length (s) · Listen · Remove</p>
+            <div id="soundRows"></div>
+          </details>
+        </div></div>
+      </section>
       <div class="composerGrid">
         <div>
           <p id="musicSummary"></p>
@@ -622,8 +691,7 @@
               builds and drops</label
             >
           </details>
-          <label for="autoStyle">Default style</label
-          ><select id="autoStyle"></select>
+
           <label>Intensity <output id="powerVal"></output></label
           ><input type="range" id="power" min="5" max="100" />
           <div id="audioDynamics">

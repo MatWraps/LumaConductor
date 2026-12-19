@@ -62,5 +62,13 @@ class StudioTests(unittest.TestCase):
             store.request(dict(action="read", key=prior["key"]))["takes"], [0]
         )
 
+    def test_workspace(self):
+        vault.options(dict(action="workspace", key="mode", value="full"))
+        vault.options(dict(action="effects", id=126, active=True))
+        self.assertEqual(vault.options({})["workspace"]["mode"], "full")
+        self.assertIn(126, vault.options({})["effects"])
+        with self.assertRaises(ValueError):
+            vault.options(dict(action="workspace", key="other", value="bad"))
+
     def test_catalog(self):
-        self.assertEqual(len(CATALOG), 92)
+        self.assertEqual(len(CATALOG), 127)

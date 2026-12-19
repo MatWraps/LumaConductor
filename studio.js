@@ -12,6 +12,7 @@ import {
   setupTimeline,
 } from "./timeline.js";
 import { validMix, matches } from "./motion.js";
+import { isReveal } from "./signature.js";
 import { fx, palettes, abs, banks } from "./engine.js";
 import {
   restorePropSettings,
@@ -211,17 +212,23 @@ function colorsUI() {
     update();
   });
 }
+function bankIds(key) {
+  const ids=[],ranges=banks[key];
+  for(let range=0;range<ranges.length;range+=2)
+    for(let i=ranges[range];i<ranges[range+1];i++)ids.push(i);
+  return ids;
+}
 function selectBank(key) {
   $("findFx").value = "";
   $("emptyFx").hidden = true;
   $("only").disabled = false;
   bank = key;
-  const [lo, hi] = banks[key];
+  const visible = new Set(bankIds(key));
   Array.from($("banks").children).forEach((b) =>
     b.setAttribute("aria-pressed", b.textContent === key),
   );
   Array.from($("effects").children).forEach(
-    (b, i) => (b.hidden = i < lo || i >= hi),
+    (b, i) => (b.hidden = !visible.has(i)),
   );
 }
 function snap(f) {
@@ -272,6 +279,7 @@ function freeLane(clip, ignore = -1) {
 }
 function layerColors() {
   const i = $("layerFx").selectedIndex;
+  $("revealHelp").hidden=!isReveal(i);
   const colors =
     custom ||
     palettes[$("layerPalette").value] ||
@@ -283,6 +291,7 @@ function layerColors() {
     $("layerPalette").value = "Custom";
   });
 }
+import {describeScope} from "./arrange.js";
 function layerEditor(id = -1, fromClip = null) {
   stop();
   editID = id;
@@ -300,8 +309,7 @@ function layerEditor(id = -1, fromClip = null) {
     ...session.active.map((m) => "@" + m.name),
   ]);
   $("target").value =
-    c?.target ||
-    ($("focusProp").selectedIndex > 0 ? "@" + $("focusProp").value : null) ||
+    (session.selected ? "@" + session.selected.name : null) || c?.target ||
     {
       "Mega trees": "Trees",
       "360°": "Trees",
@@ -335,6 +343,17 @@ function layerEditor(id = -1, fromClip = null) {
   };
   $("until").onchange = $("from").onchange = resizeFades;
   inspector("layerParams", "layerFx", c);
+  const refreshScope=()=>{
+    const target=$("target").value;
+    const prior=c?.target===target;
+    describeScope("layerImpact",{c:session.selected&&c?c:{...c,target,except:prior?c.except:[]}});
+    if(!session.selected && c && !prior){
+      const removed=session.active.filter(m=>matches(m,c.target)&&!c.except?.includes(m.name)&&!matches(m,target));
+      if(removed.length)$("layerImpact").textContent+=" · Removes this layer from "+removed.map(m=>m.name).join(", ");
+    }
+  };
+  $("target").onchange=refreshScope;
+  refreshScope();
   $("layer").showModal();
 }
 function commit(copy = false) {
@@ -432,8 +451,7 @@ function setupStudio() {
   );
   selectBank(bank);
   $("only").onclick = () => {
-    const [a, b] = banks[bank];
-    session.cfg.effects = Array.from({ length: b - a }, (_, i) => a + i);
+    session.cfg.effects = bankIds(bank);
     update();
   };
   $("auto").onchange = () => {
@@ -447,7 +465,13 @@ function setupStudio() {
 
   paletteMenu("layerPalette", true);
   $("layerPalette").lastChild.disabled = true;
-  $("layerFx").onchange = layerColors;
+  $("layerFx").onchange = ()=>{
+    if(isReveal($("layerFx").selectedIndex)){
+      $("strength").value=100;
+      $("strength").oninput?.();
+    }
+    layerColors();
+  };
   $("layerPalette").onchange = () => {
     custom = null;
     layerColors();

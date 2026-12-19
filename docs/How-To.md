@@ -1,6 +1,6 @@
 # LumaConductor field guide
 
-[Downloads](../README.md) · [Quick start](LumaConductor-2.0-Quick-Start.pdf) · [Full illustrated guide](LumaConductor-2.0-User-Guide.pdf)
+[Downloads](../README.md) · [Quick start](LumaConductor-3.0.0-Quick-Start.pdf) · [Full illustrated guide](LumaConductor-3.0.0-User-Guide.pdf)
 
 ## Install and start
 
@@ -13,10 +13,48 @@ Use a desktop browser such as Chrome or Edge. Keep the console open while editin
 ## Make a show in two minutes
 
 1. Leave **Demo neighborhood** and **Neon Drift** selected. The timeline starts empty so you can build by hand.
-2. Choose **Auto Generate → Deep orbit → Generate 3 versions**. Press Space to play or pause. Compare A, B and C at the same moment.
+2. Choose **AI → AI Director → Stage & Cinema → Deep Space → Generate 3 versions**. Press Space to play or pause. Compare A, B and C at the same moment.
 3. Click a tree in the preview to target it. Drag an effect onto its timeline row. Click empty sky to return to the whole display.
-4. For a second approach, [download Tree-Sampler.json](Tree-Sampler.json) with GitHub's Download raw file button. Save your first design, then use **Load design** with the demo layout and recording to see ten tree effects.
+4. For a second approach, [download Tree-Sampler.json](Tree-Sampler.json) with GitHub's Download raw file button. Save your first design, then use **Advanced → Load design** with the demo layout and recording to see ten tree effects.
 5. Choose **Projects → Save snapshot**. Download a .luma copy to move the project between computers. It can contain your music and layout. Keep it out of public issue reports.
+
+## Try Luma AI on the demo
+
+1. Open **AI → AI Director**. Choose **Stage & Cinema → Deep Space**, set **Creative Freedom** to **Expressive** and generate three versions. Play a chorus and compare the takes.
+2. Return to **AI** and type **Make the trees a spinning galaxy**. Choose **Open Luma AI**. Keep **Free** selected for a first try. Set Target to Trees and select a section to narrow the request.
+3. Choose **Preview changes**. Play the passage and switch between **Compare original** and **Show proposal**. Click a proposed layer to audition its start. Choose **Discard** or **Apply to timeline**. You can undo the applied change.
+4. Try **Add slow gold ribbons to the trees**. Use the assistant for new layers or changes to existing unlocked overlays. Edit base scenes directly in the timeline.
+
+### Which mode should I choose?
+
+| Mode | What it does | What you need |
+| --- | --- | --- |
+| Free | Matches built-in commands, effects and themes offline | No account or API key |
+| Local AI | Asks a model on your computer for an edit plan | Ollama running locally with the named model downloaded |
+| Cloud AI | Asks OpenAI for an edit plan | Your own API key and a compatible model. API charges may apply |
+
+AI Director uses built-in music analysis and choreography rules. Run it without a model or internet connection. Choreographer follows musical phrases. Quick Generate makes a simpler starting point.
+
+**Cloud privacy.** Preview sends the typed request, section names and timings, anonymous target IDs, effect and palette choices and selected overlay settings. The app does not upload audio or layout files to the provider. Keep identifying details out of prompts. The app clears the key field when sending the request. Your device handles voice typing separately.
+
+## Direct a transition
+
+For a fast track, mark a build and a drop. Open AI Director, choose a Dance & Party profile and enable **Shape reveals on major transitions**. Look for reveals at qualifying drops and choruses after a build or break. The Director spaces them out and skips gentle profiles. Try **Slow & Gentle** for a ballad. Check suggested sound cues by ear and disable repetitive hits before generating.
+
+For a precise effect, choose **Effects → Signature** and add a Square, Star, Triangle, Circle, Hexagon or Heart reveal as a layer above another effect. Use 100% strength for a black start. Set Turns, Width and Aspect to suit your layout. Export Exact for the rendered mask.
+
+### Optional lyric cues
+
+In AI Director, expand **Manual words and cues**. Enter one timed word per line, such as `0:08 bells` and `0:16 star`, or import a timed LRC file. These options work without additional software.
+
+**Find lyric cues** uses an optional local English speech engine. Put a trusted whisper.cpp **whisper-cli** executable (**whisper-cli.exe** on Windows), its required libraries and the English small model named **small.en.bin** in **LumaConductor Library/Speech** under your home folder. On macOS and Linux the executable needs permission to run. These third-party files are separate downloads. Word times are estimates within transcribed segments. Listen and adjust the cues.
+
+## Recolor the right props
+
+- **Beginner** keeps the most common tools visible. Choose **Advanced** for detailed controls, tempo tools, library and video. Hide the sidebar for more space.
+- **All props** lists the active models and their effects. Use **Jump to…** to find a prop or the main tracks. Click a prop to focus, then click empty preview space to return to the whole display.
+- Click a clip and choose **Palette**, or click **Highlight** and drag over multiple clips. On the main tracks press **Palette**. On prop rows the picker opens when you release. Choose one listed effect or the entire selection. The selection includes every touched clip in full.
+- Click the amber count to see which props share the effect. Choose one prop to make an independent edit or **Select shared effect** for the group. Undo before changing focus.
 
 ## Use your xLights display
 

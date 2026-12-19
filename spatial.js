@@ -18,6 +18,7 @@ const width = ["Width", 0.04, 0.5, 0.01, 0.27],
     ["Origin X", 0, 1, 0.01, 0.5],
     ["Origin Y", 0, 1, 0.01, 0.5],
   ];
+import { isReveal } from "./signature.js";
 export function fields(id) {
   let rows =
     {
@@ -51,9 +52,23 @@ export function fields(id) {
         ["Wraps", 0.2, 9, 0.1, 2.6],
         ["Strands", 1, 10, 1, 3],
       ],
+      113: [["Wraps",.5,6,.05,2.45],["Twist",-1,1,.01,.22],["Width",.05,.25,.005,.13]],
+      114: [["Tiers",.5,5,.02,1.68],["Curve",0,1,.01,.34],["Width",.05,.36,.01,.18]],
+      115: [["Density",.25,3,.05,1],["Size",.015,.15,.001,.047]],
+      116: [["Depth",.04,.55,.01,.16]],
+      117: [["Rate",.1,2,.01,.68],["Density",.05,.65,.01,.19]],
+      118: [["Wraps",.5,7,.1,2.7],["Twist",-1,1,.01,.38]],
+      119: [["Origin X",0,1,.01,.5],["Origin Y",0,1,.01,.48],["Period",1,12,.1,4.5],["Width",.03,.3,.005,.095]],
+
+      120: [["Flicker",0,.4,.01,.16]],
       91: [["Trail", 0.1, 5, 0.1, 1.5]],
     }[id] ||
-    (id >= 84
+    (isReveal(id) && [...origin,["Turns",0,3,.05,id===126?0:.95],
+      ["Width",.01,.085,.005,.033],["Aspect",.25,5,.05,1],
+      ...(id===122?[["Points",4,9,1,5]]:[])]) ||
+    (id >= 103
+      ? [...origin, ["Width",.01,.3,.005,.07], ["Angle",-180,180,1,0], ["Spread",.25,2,.05,1]]
+      : id >= 84
       ? [...origin, width]
       : id >= 50 && id <= 57
         ? [
@@ -139,6 +154,60 @@ export function spatial(id, x, y, t, p, seed, rank, total) {
   if ([86, 89, 90].includes(id)) {
     x = X + 0.5;
     y = Y + 0.5;
+  }
+  // Every prop samples the same stage coordinates, including custom grids.
+  if(id>=103 && id<=112){
+    const rot=(p.Angle??0)*Math.PI/180, spread=p.Spread??1;
+    const u=(X*Math.cos(rot)-Y*Math.sin(rot))/spread;
+    const v=(Y*Math.cos(rot)+X*Math.sin(rot))/spread;
+    const rad=r/spread, phi=a*tau+rot;
+    const phase=t*tau/8, width=p.Width??.07;
+    const ray=(distance,color,strength=1)=>{
+      const weight=glow(distance,width)**1.4*strength;
+      if(weight>l){l=weight;k=color;}
+      h=Math.max(h,.82*glow(distance,width*.26)*strength);
+    };
+    if(id===103){
+      const center=.78*Math.sin(phase);
+      for(let i=-1;i<=1;i++)ray(u+.32*v-center+i*.116,.25*(i+1));
+    }else if(id===104){
+      const slope=1.38*Math.sin(phase);
+      ray(v-slope*u,.05);ray(v+slope*u,.53);
+    }else if(id===105){
+      const swivel=.94*Math.sin(phase);
+      for(let i=-2;i<=2;i++){
+        const angle=swivel+i*.32;
+        ray(u*Math.cos(angle)-(v+.48)*Math.sin(angle),.2*(i+2));
+      }
+    }else if(id===106){
+      const offset=.5*Math.sin(phase);
+      for(let i=-1;i<=1;i++){
+        ray(u+.55*v-offset+i*.31,.17);
+        ray(u-.55*v+offset+i*.31,.67);
+      }
+    }else if(id===107){
+      for(let i=0;i<4;i++){
+        const angle=phase-i*.32;
+        if(u*Math.cos(angle)+v*Math.sin(angle)>=0)
+          ray(u*Math.sin(angle)-v*Math.cos(angle),.21*i+t*.055,1-.15*i);
+      }
+    }else if(id===112){
+      const dx=u-.55*Math.sin(phase),dy=v-.23*Math.cos(phase*2);
+      ray(Math.hypot(dx,dy)-.22,t*.08);
+      ray(Math.hypot(dx,dy)-.13,t*.08+.5,.69);
+    }else{
+      const turn=phi+t*.21;
+      let distance;
+      if(id===108)distance=(Math.abs(u)+Math.abs(v))*.73;
+      if(id===109)distance=rad*Math.max(Math.abs(Math.sin(turn)),Math.abs(Math.cos(turn)));
+      if(id===110)distance=rad*(1+.29*Math.cos(turn*5));
+      if(id===111)distance=rad*Math.cos((fract(turn*6/tau+.5)-.5)*tau/6);
+      for(let i=0;i<3;i++){
+        const size=fract(t/6+i/3);
+        ray(distance-size*.91,i/3+t*.035,clamp(5*(1-size)));
+      }
+    }
+    return [k,l+.014,h];
   }
   switch (id) {
     case 84: {

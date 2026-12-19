@@ -1,31 +1,53 @@
-# LumaConductor 2.0.1
+# LumaConductor 3.0.0
 
-Design an xLights show in your browser. Start with music or a silent animation, compare three generated takes, then tune individual props on a layered timeline. The editor runs locally on your computer.
+Build a light show for xLights from music or a silent animation. **Luma AI** lets you describe an edit, see it on your layout, compare it with the original and decide what to keep.
 
-![Demo neighborhood with illuminated trees and arches](preview.png)
+![LumaConductor 3 with the AI tab and a generated Deep Space show](preview.png)
 
 ## Downloads
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.1/LumaConductor-2.0.1-Setup.exe) | Includes Python, unsigned installer |
-| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.1/LumaConductor-2.0.1-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
-| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v2.0.1/LumaConductor-2.0.1-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
+| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v3.0.0/LumaConductor-3.0.0-Setup.exe) | Includes Python, unsigned installer |
+| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v3.0.0/LumaConductor-3.0.0-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
+| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v3.0.0/LumaConductor-3.0.0-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
 
-[Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-2.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-2.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
+[Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-3.0.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-3.0.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
 
-**First show** — Keep the demo neighborhood and Neon Drift. Choose **Auto Generate → Deep orbit → Generate 3 versions** and press Space. Click a prop to edit it or click the sky to return to the whole display.
+## Meet Luma AI
+
+Try **Make the trees a spinning galaxy** with the included demo. Open **AI → Open Luma AI**, choose **Free** and preview the changes. Compare the proposed layers with the original before applying them. No account is required for the built-in commands.
+
+![A proposed Luma AI edit on the demo trees, with individual layers ready to review](docs/Luma-AI.png)
+
+**Three ways to edit.** Free uses offline command matching. Local AI uses a downloaded Ollama model. Cloud AI uses your own OpenAI API key and may incur charges. Cloud requests include your prompt and show metadata. Audio and layout files stay on your computer. [Setup and privacy details](docs/How-To.md#which-mode-should-i-choose)
+
+### Start with a complete show
+
+1. Keep Demo neighborhood and Neon Drift. The timeline starts blank.
+2. Choose **AI → AI Director → Stage & Cinema → Deep Space**. Try **Expressive** and generate three versions.
+3. Press Space to play, then compare A, B and C. AI Director uses offline music analysis. You can review sound cues, enter timed lyrics and choose whether to use whole-house shape reveals.
+
+![AI Director with creative freedom, section styles and shape transitions](docs/AI-Director.png)
+
+### Fine-tune individual props
+
+Switch between Beginner and Advanced, or hide the sidebar. Choose **All props → Highlight**, drag across effects and choose a palette. The amber count shows which props share an effect.
+
+![Advanced workspace with individual prop rows and the AI sidebar](docs/Prop-Timeline.png)
+
+[Walk through the new workflows](docs/How-To.md) · [Share feedback or report an issue](https://github.com/MatWraps/LumaConductor/issues/new)
 
 ## What you can make
 
-- Build scenes from 92 effects, including 180° and 360° trees, matrices, whole-house sweeps, and music-reactive layers.
+- Build scenes from 127 effects, including 180° and 360° trees, matrices, whole-house sweeps, and music-reactive layers.
 - Match colors and styles to song sections. Save favorite palettes or sample colors from a photo.
 - Drag clips, adjust fades and speed, lock a section, and regenerate around it.
 - Save projects, recover local autosaves and record a preview video in a supported browser.
 
 ## xLights workflow
 
-All platforms support saved layout XML import and XSQ export. **Exact** uses RGB clips for custom motion. **Editable** approximates effects with native xLights controls. Open and render the XSQ in xLights on Mac and Linux. Direct Send and FSEQ are Windows-only. Mac packaging still needs a test on Mac hardware.
+All platforms support saved layout XML import and XSQ export. **Exact** uses RGB clips for custom motion. **Editable** approximates effects with native xLights controls. Open and render the XSQ in xLights on Mac and Linux. Direct Send and FSEQ are Windows-only. Please report platform-specific issues with the browser, OS and xLights version.
 
 Project snapshots and exports can include music, layout information and personal paths. Keep them private. LumaConductor is independent of xLights. Team palettes are unofficial color interpretations.
 
@@ -39,7 +61,9 @@ Audio limits are 150 MB and 30 minutes. Layout limits are 32 MB and 100,000 acti
 
 ## Development and packaging
 
+The GitHub checks run the Python tests and validate a local server launch on Linux, Windows and macOS. The packaging checks also verify launcher permissions and compare packaged files with their sources. To build the portable downloads, run `python build_portable.py` from the repository root. The workflow only tests builds. It does not publish them.
+
+
 Start from source with `python prism.py` on Python 3.10+. Run `python -m unittest -v` for exporter tests. Visit /test_engine.html on the local source server for client checks. Engine and motion cover geometry, effects and audio. Studio and app provide the browser controls. The Python server uses the standard library and native.py translates cues for editable output.
 
 On 64-bit Windows, run `python build_windows.py` from a build folder using the script's full path. It downloads a checksum-pinned CPython 3.13.12 embeddable runtime from python.org or takes a local copy of that ZIP as the first argument. It uses the .NET Framework 4.x C# compiler and includes the runtime's LICENSE.txt. The resulting installer supports `--extract <new-folder>` to unpack without creating shortcuts. To remove a normal install, close the app and delete the Start menu shortcut and the Current folder under %LOCALAPPDATA%\LumaConductor. Exports remain separate.
-

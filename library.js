@@ -1,3 +1,4 @@
+import { profileLabel } from "./profiles.js";
 import { validateParams } from "./spatial.js";
 import { validateFade } from "./fades.js";
 import { bounds, fx, presets, palettes } from "./engine.js";
@@ -571,7 +572,7 @@ function setupLibrary() {
           capturePreset(
             kind,
             $("presetName").value.trim() ||
-              session.cfg.style + " " + kind + " " + (shelf.length + 1),
+              profileLabel(session.cfg.style) + " " + kind + " " + (shelf.length + 1),
             kind === "Effect" ? session.chosen.c : section(),
           ),
         );

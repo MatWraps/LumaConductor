@@ -18,16 +18,16 @@ exec python3 prism.py "$@"
 
 def build():
     files = {name: (HERE/name).read_bytes() for name in ASSETS}
-    for name in ("How-To.md", "Tree-Sampler.json", "LumaConductor-2.0-User-Guide.pdf",
-                 "LumaConductor-2.0-Quick-Start.pdf"):
+    for name in ("AI-Director.png", "Luma-AI.png", "Prop-Timeline.png", "How-To.md", "Tree-Sampler.json", "LumaConductor-3.0.0-User-Guide.pdf",
+                 "LumaConductor-3.0.0-Quick-Start.pdf"):
         files["docs/"+name] = (HERE/"docs"/name).read_bytes()
-    with zipfile.ZipFile("LumaConductor-2.0.1-macOS.zip", "w") as z:
+    with zipfile.ZipFile("LumaConductor-3.0.0-macOS.zip", "w") as z:
         for name, data in {**files, "Start LumaConductor.command": launcher}.items():
             info = zipfile.ZipInfo("LumaConductor/"+name)
             info.create_system = 3
             info.external_attr = (0o100755 if name.endswith(".command") else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
-    with tarfile.open("LumaConductor-2.0.1-Linux.tar.gz", "w:gz") as t:
+    with tarfile.open("LumaConductor-3.0.0-Linux.tar.gz", "w:gz") as t:
         for name, data in {**files, "start.sh": launcher}.items():
             info = tarfile.TarInfo("LumaConductor/"+name)
             info.mode = 0o755 if name == "start.sh" else 0o644

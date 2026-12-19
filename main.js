@@ -1,5 +1,5 @@
 import { startApp } from "./app.js";
-import { setupBench, preference } from "./workbench.js";
+import { setupBench, preference, prefs } from "./workbench.js";
 import { setupArrange } from "./arrange.js";
 import { setupProjects } from "./projects.js";
 import { setupCinema } from "./cinema.js";
@@ -9,3 +9,77 @@ setupBench();
 setupArrange();
 setupProjects();
 setupCinema();
+import { setupAssistant } from "./assistant.js";
+setupAssistant();
+setupWorkspaceModes();
+
+
+
+
+
+
+
+
+import { $, button, draw } from "./app.js";
+import { session } from "./session.js";
+import { selectProp } from "./selection.js";
+import { lanes } from "./timeline.js";
+import { setupPicking } from "./arrange.js";
+
+function setupWorkspaceModes(){
+  const root=document.body;
+  let ready=false;
+  const read=key=>{try{return localStorage.getItem("luma."+key)??prefs.workspace?.[key]??null}catch{return prefs.workspace?.[key]??null}};
+  const save=(key,v)=>{
+    if(!ready)return;
+    try{localStorage.setItem("luma."+key,v)}catch{}
+    preference({action:"workspace",key,value:v}).catch(()=>{});
+  };
+  function panel(hide){
+    $("sidePanel").hidden=hide;
+    root.classList.toggle("wide",hide);
+    $("togglePanel").textContent=hide?"Show sidebar":"Hide sidebar";
+    $("togglePanel").setAttribute("aria-expanded",String(!hide));
+    save("collapsed",String(hide));
+    requestAnimationFrame(draw);
+  }
+  function tracks(all){
+    root.classList.toggle("seeAll",all);
+    $("allTracks").setAttribute("aria-pressed",String(all));
+    $("allTracks").textContent=all?"Focused view":"All props";
+    save("rows."+ $("experience").value,String(all));
+    lanes();
+    $("scroll").scrollTop=0;
+    if(all&&session.active.length){
+      $("jumpProp").value=String(Math.max(0,session.active.indexOf(session.selected)));
+      $("jumpProp").onchange();
+    }
+  }
+  function mode(){
+    const value=$("experience").value;
+    save("mode",value);
+    root.classList.toggle("beginner",value==="basic");
+    const view=read("rows."+value);
+    tracks(view===null?value==="full":view==="true");
+    requestAnimationFrame(draw);
+  }
+  $("experience").value=read("mode")==="full"?"full":"basic";
+  $("experience").onchange=mode;
+  $("allTracks").onclick=()=>tracks(!root.classList.contains("seeAll"));
+  $("togglePanel").onclick=()=>panel(!$("sidePanel").hidden);
+  $("showMaster").onclick=()=>selectProp(null);
+  for(const [id,method] of [["directShow","director"],["phraseShow","phrase"]]){
+    $(id).onclick=()=>{
+      $("compose").click();
+      $("method").value=method;
+      $("method").onchange();
+    };
+  }
+  for(const b of $("aiExamples").children){
+    $("quickIdeas").append(button(b.textContent,()=>{$("briefBox").value=b.textContent;$("briefBox").focus()}));
+  }
+  setupPicking();
+  mode();
+  panel(read("collapsed")==="true");
+  ready=true;
+}

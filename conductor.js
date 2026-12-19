@@ -1,3 +1,4 @@
+import { profiles, holiday, club, categories, categoryOf, profileLabel, descriptions } from "./profiles.js";
 import { browse, chips as colorStrip } from "./picker.js";
 import { session } from "./session.js";
 import {
@@ -213,6 +214,8 @@ async function connectShow(action) {
 function palettePlan(cues, style, mode) {
   const roles = ["Intro", "Verse", "Break", "Build", "Chorus", "Drop"];
   const themes = {
+    "Laser show": ["Deep space","Lagoon","Aurora","Blacklight","Supernova","Acid wash"],
+    "Modern Christmas": ["Royal gold","Candy cane","First snow","Polar lights","Holly","Cherry frost"],
     Afterburn: [
       "Cranberry gold",
       "Solar flare",
@@ -346,7 +349,8 @@ function palettePlan(cues, style, mode) {
     last = {};
   let prior;
   return cues.map(({ label, style: override }) => {
-    const theme = themes[override || style];
+    const profile = profiles[override || style];
+    const theme = profile?.colors || themes[override || style];
     const n = (counts[label] = (counts[label] || 0) + 1);
     const index = roles.indexOf(label);
     const pool = index < 3 ? [2, 1, 0] : [4, 5, 3];
@@ -354,7 +358,7 @@ function palettePlan(cues, style, mode) {
       ...new Set([
         theme[index] || theme[1],
         ...pool.map((k) => theme[k]),
-        ...(index < 3
+        ...(profile ? theme : index < 3
           ? ["First snow", "Monochrome"]
           : ["Royal gold", "Aurora"]),
       ]),
@@ -505,6 +509,9 @@ function previewPalettes() {
   const base = $("autoStyle").value,
     mode = $("paletteMode").value,
     custom = $("myRotation").checked;
+  $("profileHint").textContent = (profiles[base]?.description || descriptions[base] || "Sets the default look for all sections.") +
+    (custom ? " Your custom rotation is on." : "") +
+    (styleRows.some(r=>r.style || r.color) ? " Individual section overrides stay in effect." : "");
   const list = $("sectionList"),
     scroll = list.scrollTop;
   list.replaceChildren();
@@ -531,8 +538,13 @@ function previewPalettes() {
     name.textContent = part.name;
     name.title = stamp.title + " · " + part.label;
     style.setAttribute("aria-label", part.name + " style");
-    style.add(new Option(custom ? "My rotation" : "Default · " + base, ""));
-    for (const key of Object.keys(presets)) style.add(new Option(key, key));
+    style.add(new Option(custom ? "My rotation" : "Default · " + profileLabel(base), ""));
+    for(const [label,keys] of Object.entries(categories)){
+      const group=document.createElement("optgroup");
+      group.label=label;
+      for(const key of keys)group.append(new Option(profileLabel(key),key));
+      style.append(group);
+    }
     style.value = part.style || "";
     style.onchange = () => {
       part.style = style.value;
@@ -586,10 +598,26 @@ function previewPalettes() {
 }
 function suggestStyles() {
   const base = $("autoStyle").value;
-  const quiet = ["Classic", "Winter", "Glacier", "Orchestral", "Noir"].includes(
+  const quiet = ["Christmas Eve", "Midnight Snow", "Classic", "Winter", "Glacier", "Orchestral", "Noir"].includes(
     base,
   );
-  const looks = quiet
+  const seasonal=holiday.includes(base), dance=club.includes(base);
+  const slowHoliday=seasonal&&quiet;
+  const looks = slowHoliday ? {
+    Intro:[base,"Christmas Eve"], Verse:[base,"Classic"], Break:["Midnight Snow",base],
+    Build:[base,"Winter"], Chorus:[base,"Christmas Eve"], Drop:[base,"Classic"]
+  } : base==="Christmas Rock" ? {
+    Intro:["Christmas Eve"], Verse:[base,"Modern Christmas"], Break:["Midnight Snow"],
+    Build:["Modern Christmas"], Chorus:[base], Drop:[base]
+  } : categoryOf(base)==="Pop & Rock" ? {
+    Intro:[base], Verse:[base,"Studio"], Break:["Studio",base], Build:[base], Chorus:[base], Drop:[base]
+  } : seasonal ? {
+    Intro:[base,"Midnight Snow"], Verse:[base,"Christmas Eve"], Break:["Midnight Snow",base],
+    Build:[base,"Modern Christmas"], Chorus:[base,"Modern Christmas"], Drop:[base,"Candy Cane Swing"]
+  } : dance ? {
+    Intro:[base,"Synthwave"], Verse:[base,"Studio"], Break:["Synthwave",base],
+    Build:["Signal Break",base], Chorus:[base,"Trance Circuit"], Drop:[base,"Laser show"]
+  } : quiet
     ? {
         Intro: ["Winter"],
         Break: ["Glacier", "Noir"],
@@ -612,10 +640,10 @@ function suggestStyles() {
     const pool = looks[row.label] ?? looks.Verse,
       n = seen[row.label] || 0;
     let pick = pool[n % pool.length];
-    if (previous === pick)
+    if (previous === pick && categoryOf(base)!=="Pop & Rock" && base!=="Christmas Rock")
       pick =
         pool.find((x) => x !== pick) ||
-        (pick === base ? (quiet ? "Winter" : "Cosmic") : base);
+        (pick === base ? (seasonal ? (base==="Christmas Eve"?"Midnight Snow":"Christmas Eve") : dance ? (base==="Rave"?"Trance Circuit":"Rave") : quiet ? "Winter" : "Cosmic") : base);
     row.style = previous = pick;
     seen[row.label] = n + 1;
   }
@@ -630,7 +658,7 @@ function chooseTake(i) {
   restoreDesign(structuredClone(session.versions[i]));
   $("takes").selectedIndex = i;
   info(
-    $("takes").value +
+    (session.master.directed?.freedom ? session.master.directed.freedom+" · " : "") + $("takes").value +
       " · " +
       session.masterShow.scenes.length +
       " scenes · " +
@@ -696,7 +724,7 @@ function buildTake(take) {
     palette = fixed ? fixedPalette : basePalette;
   const pace = [1, 1.7, 0.62][take];
   const soft = (name) =>
-    ["Classic", "Winter", "Glacier", "Orchestral", "Noir"].includes(name);
+    ["Christmas Eve", "Midnight Snow", "Classic", "Winter", "Glacier", "Orchestral", "Noir"].includes(name);
   const gentle = soft(styleName);
   const plan = {
     musicSections: session.master.musicSections,
@@ -722,6 +750,7 @@ function buildTake(take) {
   const draft = timeline(session.track.duration, plan, session.analysis.env);
   plan.sectionPlan = styleSettings();
   const cues = splitCues(session.masterShow.sections, styleRows);
+  if ($("method").value !== "quick" || (styleName==="Christmas Eve"&&!custom&&!$("favEffects").checked)) return direct(plan, cues, draft, take);
   // Keep the actual impact frame, even when the tempo estimate is half-time.
   const byPart = {
     Drop: gentle ? [2, 54] : [10, 15],
@@ -753,7 +782,10 @@ function buildTake(take) {
     for (let k = 0; k < count; k++) {
       const i = plan.arrangement.length;
       const end = q.start + Math.round(((q.end - q.start) * (k + 1)) / count);
-      const choices = style
+      const profile = !custom && profiles[style || styleName];
+      const choices = profile
+        ? (["Break","Intro"].includes(q.label) ? profile.quiet : loud ? profile.peak : rotation)
+        : style
         ? rotation
         : custom
           ? effects
@@ -1034,7 +1066,9 @@ async function sendProject(id, path) {
   $("create").hidden = true;
   info("Rendered in xLights · " + session.latestTitle);
 }
+import { setupDirector, openDirector, direct } from "./director.js";
 function setupConductor() {
+  setupDirector();
   $("layout").onclick = () => {
     $("connection").textContent =
       "Import the show folder last saved in xLights, or choose another saved layout. To correct wiring or positions, edit and save in xLights, then refresh here.";
@@ -1071,7 +1105,16 @@ function setupConductor() {
     }
     openExport(true);
   };
-  optionSelect("autoStyle", Object.keys(presets));
+  for(const label of Object.keys(categories))$("showCategory").add(new Option(label,label));
+  function showProfiles(category, selected){
+    $("showCategory").value=category;
+    $("autoStyle").replaceChildren(...categories[category].map(key=>new Option(profileLabel(key),key)));
+    if(selected)$("autoStyle").value=selected;
+  }
+  $("showCategory").onchange=()=>{
+    showProfiles($("showCategory").value);
+    previewPalettes();
+  };
   optionSelect("takes", ["A · Balanced", "B · Flow", "C · High energy"]);
   $("takes").onchange = () => chooseTake($("takes").selectedIndex);
   $("myRotation").onchange = previewPalettes;
@@ -1088,7 +1131,7 @@ function setupConductor() {
   $("compose").onclick = () => {
     prepareRange();
     stop();
-    $("autoStyle").value = session.master.style;
+    showProfiles(categoryOf(session.master.style) || "Christmas",session.master.style);
     $("power").value = session.master.intensity;
     $("power").oninput();
     hitMixers.autoHits.set(session.master.hitMix);
@@ -1113,6 +1156,7 @@ function setupConductor() {
         " BPM";
     $("planError").textContent = "";
     openStyleGrid();
+    openDirector();
     $("composer").showModal();
   };
   $("uncompose").onclick = () => {

@@ -1,5 +1,6 @@
 import { correctedMusic } from "./sections.js";
 import { level, prepareFades } from "./fades.js";
+import { isReveal } from "./signature.js";
 import { TAU, sin, clamp, abs, palettes, fx, renderLayer } from "./engine.js";
 
 // A logarithmic filter bank sampled at 40 Hz. The same bins drive music cues and pixels.
@@ -454,6 +455,23 @@ function score(show, analysis) {
   }
   show.sections = music.cues;
   show.drive = music.intensity;
+  // Only new ballad takes opt in. Keep silence, hits, user fades and the intensity control.
+  if(cfg.directed?.sustained && music.intensity){
+    const raw=music.raw || music.intensity;
+    show.drive=Float32Array.from(music.intensity,(v,i)=>{
+      const live=Math.max(v,raw[i]||0);
+      return live>0&&live<1 ? Math.pow(live,.46) : live;
+    });
+  }
+  if(cfg.directed?.still&&show.drive){
+    // Follow sustained volume rather than individual drum transients.
+    const sum=new Float64Array(frames+1);
+    for(let f=0;f<frames;f++)sum[f+1]=sum[f]+show.drive[f];
+    show.drive=Float32Array.from(show.drive,(v,f)=>{
+      const a=Math.max(0,f-28),b=Math.min(frames,f+29);
+      return v===0?0:Math.min(1,.4+.6*(sum[b]-sum[a])/(b-a));
+    });
+  }
   show.attack = music.attack;
   show.response = analysis.silent ? 0 : clamp((cfg.dynamics ?? 0) / 100);
   show.hits = analysis.hits;
@@ -521,6 +539,8 @@ function score(show, analysis) {
     s.speed = e?.speed || 1;
     s.musicGain = average(s);
     s.layers = show.clips.filter((c) => c.start < s.end && c.end > s.start);
+    // A shape reveal is a mask for the completed composite, including prop layers.
+    if(s.layers.some(c=>isReveal(c.effect)))s.layers.sort((a,b)=>Number(isReveal(a.effect))-Number(isReveal(b.effect)));
     show.lookup.fill(i, s.start, s.end);
   });
   prepareFades(show);

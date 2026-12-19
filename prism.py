@@ -20,9 +20,10 @@ import time
 ROOT = Path(__file__).resolve().parent
 DEST = Path.home() / "LumaConductor Exports"
 ASSETS = {
+    "assistant.css", "assistant.js", "planner.js", "director.js", "acoustics.js", "sound-cues.js",
     "index.html",
     "style.css",
-    "engine.js",
+    "lyric-scan.js", "signature.js", "profiles.js", "engine.js",
     "app.js",
     "motion.js",
     "studio.js",
@@ -79,6 +80,18 @@ class Project:
         self.native = config.get("native", False)
         self.layers = config.get("layers", [])
         self.sections = config.get("sections", [])
+        self.sound_tracks = []
+        for cue in config.get("soundCues", [])[:150]:
+            if not (isinstance(cue, dict) and isinstance(cue.get("label"), str)
+                    and type(cue.get("start")) is int and type(cue.get("end")) is int
+                    and 0 <= cue["start"] < cue["end"] <= config["frames"]):
+                raise ValueError("Invalid sound timing.")
+            for lane in self.sound_tracks:
+                if lane[-1]["end"] <= cue["start"]:
+                    lane.append(cue)
+                    break
+            else:
+                self.sound_tracks.append([cue])
         self.intensity = config["design"].get("intensity", 100)
         self.models = config["models"]
         self.scenes = config["scenes"]
@@ -253,6 +266,8 @@ class Project:
             ("Scenes", self.scenes),
             ("Pulse", self.beats),
             ("Music", self.sections),
+            *(("Sound Cues" + (f" {i+1}" if i else ""), cues)
+              for i, cues in enumerate(self.sound_tracks)),
         ]:
             track = layer(
                 "Luma " + title,
@@ -423,7 +438,15 @@ class Handler(BaseHTTPRequestHandler):
                 <= (210 if self.path == "/projects/save" else 150) * 1024**2
             ):
                 raise ValueError("Maximum upload is 150 MB.")
+            if self.path == "/assistant":
+                if size > 65536:
+                    raise ValueError("Shorten the assistant request.")
+                from assistant import propose
+                return self.reply(200, propose(json.loads(self.rfile.read(size))))
             data = self.rfile.read(size)
+            if self.path == "/lyrics":
+                from speech_local import transcribe
+                return self.reply(200, transcribe(data))
             if self.path == "/recovery":
                 with LOCK:
                     result = RECOVERY.request(json.loads(data))
@@ -569,7 +592,7 @@ if __name__ == "__main__":
     with LocalServer(("127.0.0.1", 0), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(
-            f"LumaConductor 2.0.1   {url}\nKeep this window open. Press Ctrl+C to quit.",
+            f"LumaConductor 3.0.0   {url}\nKeep this window open. Press Ctrl+C to quit.",
             flush=True,
         )
         if "--no-browser" not in sys.argv:

@@ -16,11 +16,13 @@ let clipboard = [],
   selection = [],
   request = null;
 export function resetChoices() {
+  overview=[];
   items = [];
   selection = [];
 }
 export function single(item) {
   selection = item ? [item] : [];
+  summary();
 }
 export function registerItem(item) {
   items.push(item);
@@ -41,6 +43,7 @@ export function multiple(item, event) {
   } else if (selection.includes(item))
     selection = selection.filter((x) => x !== item);
   else selection = [...selection.filter((x) => !x.music), item];
+  summary();
   s.chosen = selection.at(-1);
   for (const b of $("lanes").querySelectorAll(".picked"))
     b.classList.remove("picked");
@@ -229,6 +232,9 @@ export function actions(anchor, item) {
     ...(group.length
       ? [
           [
+            "Change palette", paletteForSelection,
+          ],
+          [
             group.every((x) => x.c.locked)
               ? "Unlock generation"
               : "Lock for generation",
@@ -357,7 +363,7 @@ function tune(plan, take) {
             ...(variety > 75 ? [84, 85, 86, 87, 88, 89, 90, 91] : []),
           ]),
         ];
-    const theme = $("themes").checked && q.label !== "Unmarked";
+    const theme = !plan.directed && $("themes").checked && q.label !== "Unmarked";
     const key = tag + "|" + occurrence;
     const gap = Math.ceil((variety * pool.length) / 110);
     let options = pool.filter((id) => !gap || !used.slice(-gap).includes(id));
@@ -370,7 +376,7 @@ function tune(plan, take) {
       e.reverse = true;
     } else if (!variety && used.length) id = used.at(-1);
     if (theme) motifs.set(key, id);
-    e.effect = id;
+    if (!plan.directed || favIds.length) e.effect = id;
     used.push(id);
     if (stars.length) {
       e.palette = stars[(cues.indexOf(q) + take) % stars.length];
@@ -378,7 +384,7 @@ function tune(plan, take) {
     }
     prev = row.end;
   }
-  if ($("anticipate").checked) {
+  if (!plan.directed && $("anticipate").checked) {
     for (const [i, c] of cues.entries()) {
       if (!i || !["Build", "Drop"].includes(c.label)) continue;
       const hits = s.analysis.hits;
@@ -598,4 +604,255 @@ export function refine(plan, take, models) {
     else entry.settings = {};
   }
   return splitLocked(plan, s.masterShow, models);
+}
+
+import { browse } from "./picker.js";
+import { selectProp } from "./selection.js";
+import { editBase } from "./timeline.js";
+
+// A local edit splits a shared overlay. Base edits follow the arrangement
+// (or the edits map when the master still uses a rotating pattern).
+function affected(x){
+  if(x.base){
+    const key=s.master.arrangement?"arrangement":"edits";
+    return s.active.filter(m=>!m.settings?.arrangement && !m.settings?.[key]);
+  }
+  return s.active.filter(m=>matches(m,x.c.target)&&!x.c.except?.includes(m.name)&&
+    (!x.c.auto || m.program.clips.some(c=>c.auto&&c.start===x.c.start&&c.effect===x.c.effect)));
+}
+function canShare(x){
+  if(!s.selected)return true;
+  if(!x.base)return !x.c.auto || s.masterShow.clips.some(c=>c.auto&&c.start===x.c.start);
+  const other=s.masterShow.scenes[x.i];
+  return affected(x).includes(s.selected)&&other&&other.start===x.c.start&&other.end===x.c.end&&other.effect===x.c.effect;
+}
+function targets(group){
+  const set=new Set();
+  for(const x of group){
+    if(s.selected&&!canShare(x))set.add(s.selected);
+    else for(const m of affected(x))set.add(m);
+  }
+  return [...set];
+}
+function label(list){
+  return list.length===1?list[0].name:list.length+" props";
+}
+function scopeText(group){
+  const list=targets(group);
+  return s.selected?"Editing only "+s.selected.name+(list.length>1?" · Shared by "+list.length+" props. Other props keep their version.":""):
+    "Changes "+label(list)+(list.length>1?" · "+list.map(m=>m.name).join(", "):"");
+}
+export function describeScope(id,x){
+  const el=$(id);
+  el.textContent=scopeText([x]);
+  el.classList.toggle("shared",targets([x]).length>1);
+}
+function summary(){
+  const group=chosen(),list=targets(group),b=$("impact");
+  $("showMaster").hidden=!s.selected;
+  $("paintPick").disabled=!group.length;
+  $("paintPick").textContent=group.length>1?"Palette · "+group.length:"Palette";
+  b.disabled=!group.length;
+  b.textContent=!group.length?(s.selected?.name||"Choose an effect"):
+    s.selected?"Only "+s.selected.name+(list.length>1?" · Shared by "+list.length:""):"Changes "+label(list);
+  b.title=group.length?scopeText(group)+" · View props":"";
+  b.classList.toggle("shared",list.length>1);
+}
+function mark(group){
+  selection=group;
+  s.chosen=group.at(-1)||null;
+  for(const b of $("lanes").querySelectorAll(".picked"))b.classList.remove("picked");
+  for(const item of group)item.el.classList.add("picked");
+  $("deleteClip").disabled=$("editClip").disabled=!group.length;
+  $("clipNote").textContent=group.length?group.length+" selected · Palette changes whole effects · Edit opens the last one":"Drag across the effects you want to recolor.";
+  summary();
+}
+function paletteForSelection(rows=null){
+  const group=Array.isArray(rows)?rows:chosen();
+  const scoped=!!group[0]?.m;
+  const explain=list=>scoped?"Only highlighted props · "+[...new Set(list.map(x=>x.m.name))].join(", "):scopeText(list);
+  if(!group.length)return;
+  const hint=$("paintSummary");
+  stop();
+  hint.hidden=false;
+  const title=document.createElement("div");
+  title.textContent=explain(group);
+  const select=document.createElement("select");
+  select.setAttribute("aria-label","Apply palette to");
+  select.add(new Option("All "+group.length+" highlighted effects","all"));
+  group.forEach((x,i)=>select.add(new Option((x.m?x.m.name+" · ":"")+x.c.label+" · "+timeOf(x.c.start)+" · "+(x.base?"Base":x.c.target),"item"+i)));
+  select.hidden=group.length===1;
+  select.disabled=select.hidden;
+  const picked=()=>select.selectedIndex? [group[select.selectedIndex-1]]:group;
+  select.onchange=()=>title.textContent=explain(picked());
+  hint.replaceChildren(title,select);
+  $("paletteBrowser").addEventListener("close",()=>{hint.hidden=true},{once:true});
+  browse(group[0].c.pick||group[0].c.palette||s.cfg.palette,name=>{
+    const list=picked();
+    if(!Object.hasOwn(palettes,name)||!list.every(x=>(scoped?overview:items).includes(x)))return;
+    if(scoped)return paintRows(list,name);
+    const split=x=>s.selected&&x.c.target!=="@"+s.selected.name;
+    if(s.cfg.clips.length+list.filter(x=>!x.base&&(x.c.auto||split(x))).length>1500)
+      return info("Too many layers. Select fewer effects.");
+    remember();
+    for(const x of list){
+      if(x.base){
+        const old=s.cfg.arrangement?.[x.i]?.edit??s.cfg.edits?.[x.i];
+        editBase(x.i,{...old,effect:x.c.effect,palette:name,inherit:false,custom:undefined});
+      }else if(x.c.auto||split(x)){
+        const c=asLayer(x.c,s.cfg);
+        delete c.palette;
+        storeLayer(x.c,{...c,custom:undefined,pick:name});
+      }else{
+        const c=s.cfg.clips[x.c.id];
+        delete c.custom;
+        c.pick=name;
+      }
+    }
+    const where=s.selected?.name||label(targets(list));
+    update();
+    info(name+" · "+list.length+" effect"+(list.length===1?"":"s")+" · "+where+" · Undo to restore.");
+  });
+}
+function equivalent(x){
+  return items.find(y=>x.base?y.base&&x.i===y.i:!y.base&&(x.c.auto?y.c.auto&&x.c.start===y.c.start:y.c.id===x.c.id));
+}
+export function focusEffects(m,group){
+  stop();
+  if(m!==s.selected)selectProp(m);
+  const layer=group.map(equivalent).filter(Boolean);
+  mark(layer);
+  if(layer.length){
+    const x=layer[0];
+    s.cursor=(x.c.start+x.c.end)/80;
+    draw();
+    const sc=$("scroll");
+    sc.scrollTop+=x.el.getBoundingClientRect().top-$("songTrack").getBoundingClientRect().bottom-6;
+  }
+}
+export function setupPicking(){
+  $("paintPick").onclick=paletteForSelection;
+  $("impact").onclick=()=>{
+    const group=chosen(),list=targets(group);
+    $("impactText").textContent=s.selected?"Your edits apply only to "+s.selected.name+".":"Your edits apply to the listed props. Choose one to edit it separately.";
+    $("affectedNames").replaceChildren(...list.map(m=>{
+      const relevant=group.filter(x=>targets([x]).includes(m));
+      return button(m.name+" · "+relevant.length,()=>{$("impactDialog").close();focusEffects(m,relevant)});
+    }));
+    $("sharedEdit").hidden=!s.selected||list.length<2||!group.every(canShare);
+    $("sharedEdit").onclick=()=>{$("impactDialog").close();focusEffects(null,group)};
+    $("impactDialog").showModal();
+  };
+  $("closeImpact").onclick=()=>$("impactDialog").close();
+  const high=$("highlight"),root=$("lanes");
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&root.classList.contains("highlighting")){
+      root.onpointercancel?.();enable(false);
+    }
+  });
+  function enable(on){
+    high.setAttribute("aria-pressed",String(on));
+    root.classList.toggle("highlighting",on);
+    if(on)$("clipNote").textContent="Drag across effects or prop rows. Touching any part selects that whole effect.";
+  }
+  high.onclick=()=>enable(!root.classList.contains("highlighting"));
+  root.addEventListener("pointerdown",e=>{
+    if(!root.classList.contains("highlighting")||e.button!==0||!e.target.closest(".lane")||e.target.closest(".cue"))return;
+    e.preventDefault();e.stopPropagation();stop();
+    const box=document.createElement("div");
+    box.id="marquee";
+    root.append(box);
+    root.setPointerCapture(e.pointerId);
+    const start=root.getBoundingClientRect(),x=e.clientX-start.left,y=e.clientY-start.top;
+
+    const scoped=!!e.target.closest(".propStack");
+    if(scoped)mark([]);
+    const candidates=(scoped?overview:items).filter(a=>!a.c.empty&&!a.music).map(a=>{
+      const r=a.el.getBoundingClientRect();
+      return [a,r.left-start.left,r.right-start.left,r.top-start.top,r.bottom-start.top];
+    });
+    const previous=!scoped&&(e.ctrlKey||e.metaKey)?chosen():[];
+    let rowHits=[];
+    function move(ev){
+      const rect=root.getBoundingClientRect(),u=ev.clientX-rect.left,v=ev.clientY-rect.top;
+      const l=Math.min(x,u),r=Math.max(x,u),t=Math.min(y,v),b=Math.max(y,v);
+      Object.assign(box.style,{left:l+"px",top:t+"px",width:r-l+"px",height:b-t+"px"});
+      const hits=candidates.filter(([,a,z,c,d])=>z>l&&a<r&&d>t&&c<b).map(([a])=>a);
+      if(scoped){
+        for(const x of rowHits)x.el.classList.remove("picked");
+        rowHits=hits;
+        for(const x of hits)x.el.classList.add("picked");
+        $("clipNote").textContent=hits.length+" selected · Release to choose a palette for these props.";
+      }else mark([...new Set([...previous,...hits])]);
+    }
+    let ticking=0,last=e;
+    const sc=$("scroll");
+    function scrollEdge(){
+      const r=sc.getBoundingClientRect(),y=$("songTrack").getBoundingClientRect().bottom;
+      const dx=last.clientX>r.right-14?10:last.clientX<r.left+14?-10:0;
+      const dy=last.clientY>r.bottom-14?7:last.clientY<y+10?-7:0;
+      const top=sc.scrollTop,left=sc.scrollLeft;
+      if(dx||dy){
+        sc.scrollBy(dx,dy);
+        if(top!==sc.scrollTop||left!==sc.scrollLeft)move(last);
+      }
+      ticking=requestAnimationFrame(scrollEdge);
+    }
+    function finish(){cancelAnimationFrame(ticking);box.remove();root.onpointermove=root.onpointerup=root.onpointercancel=null;enable(false)}
+    root.onpointermove=ev=>{
+      last=ev;move(ev);
+      if(!ticking)ticking=requestAnimationFrame(scrollEdge);
+    };
+    root.onpointerup=ev=>{
+      move(ev);finish();
+      if(scoped&&rowHits.length){
+        $("paletteBrowser").addEventListener("close",()=>{for(const x of rowHits)x.el.classList.remove("picked")},{once:true});
+        paletteForSelection(rowHits);
+      }
+    };
+    root.onpointercancel=()=>{finish();mark(previous)};
+  },true);
+}
+
+let overview=[];
+export function registerOverview(m,x,b){
+  overview.push({...x,m,el:b});
+}
+// Apply a rectangle of model-specific overrides without changing the
+// master scene or the appearance of any unselected row.
+function paintRows(list,name){
+  const models=[...new Set(list.map(x=>x.m))];
+  const added=list.filter(x=>!x.base&&(x.c.auto||x.c.target!=="@"+x.m.name));
+  if(s.cfg.clips.length+added.length>1500)return info("Too many layers. Highlight fewer props.");
+  remember(models.filter(m=>m!==s.selected).map(m=>m.name));
+  for(const x of list){
+    const m=x.m, cfg=m===s.selected?s.cfg:(m.settings??={});
+    if(x.base){
+      const key=m.program.cfg.arrangement?"arrangement":"edits";
+      cfg[key]??=structuredClone(m.program.cfg[key]||{});
+      const old=key==="arrangement"?cfg[key][x.i].edit:cfg[key][x.i];
+      const edit={...old,effect:x.c.effect,palette:name,inherit:false,custom:undefined};
+      if(key==="arrangement")cfg[key][x.i].edit=edit;
+      else cfg[key][x.i]=edit;
+      continue;
+    }
+    const target="@"+m.name;
+    const original=s.cfg.clips[x.c.id];
+    if(!x.c.auto&&original.target===target){
+      delete original.custom;
+      original.pick=name;
+      continue;
+    }
+    if(x.c.auto)cfg.omit=[...new Set([...(m.program.cfg.omit||[]),...(cfg.omit||[]),x.c.start])];
+    else original.except=[...new Set([...(original.except||[]),m.name])];
+    const clip={...(x.c.auto?asLayer(x.c,s.cfg):original),target,pick:name,custom:undefined};
+    delete clip.except;
+    delete clip.palette;
+    let lane=Math.max(1,clip.lane||1);
+    while(s.cfg.clips.some(c=>c.lane===lane&&c.start<clip.end&&c.end>clip.start))lane++;
+    clip.lane=lane;
+    s.cfg.clips.push(clip);
+  }
+  update();
+  info(name+" · "+list.length+" effects on "+label(models)+" · Undo restores the entire highlight.");
 }
