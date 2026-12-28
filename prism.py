@@ -3,6 +3,8 @@
 import json
 import vault
 import bridge
+import analysis_service as deep
+from version import VERSION
 import subprocess
 from native import write_native
 from pathlib import Path
@@ -50,6 +52,12 @@ ASSETS = {
     "studio2.css",
     "quick.html",
     "guide.html",
+    "stage.js", "stage-ui.js", "composer.js", "composer.css", "deep-core.js",
+    "deep.js",
+    "rules-core.js",
+    "rules.js",
+    "settings.js",
+    "deep.css",
 }
 LOCK = threading.Lock()
 HANDOFF = threading.Lock()
@@ -64,8 +72,50 @@ def element(parent, tag, value=None, **attrs):
     return node
 
 
+MAX_TIMING_MARKS = 60000
+
+
+def timing_tracks(raw, frames):
+    """Validate extra timing tracks (deep analysis) for the XSQ: name + layers of marks."""
+    tracks, total, names = [], 0, set()
+    if raw is None:
+        return tracks
+    if not isinstance(raw, list) or len(raw) > 40:
+        raise ValueError("Invalid timing tracks.")
+    for t in raw:
+        name = t.get("name") if isinstance(t, dict) else None
+        if (not isinstance(name, str) or not 0 < len(name) <= 48 or name in names
+                or not all(c.isalnum() or c in " _-&+" for c in name)):
+            raise ValueError("Invalid timing track name.")
+        names.add(name)
+        layers = t.get("layers")
+        if not isinstance(layers, list) or not 0 < len(layers) <= 4:
+            raise ValueError("Invalid timing track layers.")
+        clean = []
+        for marks in layers:
+            if not isinstance(marks, list):
+                raise ValueError("Invalid timing marks.")
+            rows, last = [], 0
+            for m in sorted(marks, key=lambda m: m.get("start", 0) if isinstance(m, dict) else 0):
+                if not (isinstance(m, dict) and type(m.get("start")) is int
+                        and type(m.get("end")) is int and isinstance(m.get("label", ""), str)):
+                    raise ValueError("Invalid timing mark.")
+                start, end = max(m["start"], last), min(m["end"], frames)
+                if end <= start:
+                    continue
+                rows.append({"label": m.get("label", "")[:80], "start": start, "end": end})
+                last = end
+            total += len(rows)
+            clean.append(rows)
+        tracks.append((name, clean))
+    if total > MAX_TIMING_MARKS:
+        raise ValueError("Too many analysis timing marks. Turn off some timing tracks.")
+    return tracks
+
+
 class Project:
-    def __init__(self, config, base=DEST):
+    def __init__(self, config, base=None):
+        base = base or deep.location("exports")
         self.handoff = config.get("handoff") is True
         self.link = config.get("link")
         self.show = bridge.linked(self.link) if self.link else None
@@ -92,6 +142,7 @@ class Project:
                     break
             else:
                 self.sound_tracks.append([cue])
+        self.timing = timing_tracks(config.get("timingTracks"), config["frames"])
         self.intensity = config["design"].get("intensity", 100)
         self.models = config["models"]
         self.scenes = config["scenes"]
@@ -277,6 +328,13 @@ class Project:
             )
             for s in items:
                 element(track, "Effect", label=s["label"], **span(s["start"], s["end"]))
+        for name, marks_by_layer in self.timing:
+            first = layer(name, "timing", views="Master View", active="false")
+            parent = effects[-1]
+            for depth, marks in enumerate(marks_by_layer):
+                target = first if depth == 0 else element(parent, "EffectLayer")
+                for s in marks:
+                    element(target, "Effect", label=s["label"], **span(s["start"], s["end"]))
         for i, m in enumerate(self.models):
             track = layer(m["name"], "model")
             if self.native:
@@ -398,6 +456,20 @@ def palette_favorites(request, path):
     return items
 
 
+DEEP_JSON = {
+    "/settings": lambda r: deep.update_settings(r) if r else deep.settings_view(),
+    "/pick-folder": lambda r: deep.pick_folder(r.get("title", ""), r.get("start", "")),
+    "/open-folder": lambda r: deep.open_folder(r.get("key")),
+    "/pack/status": lambda r: deep.pack_status(),
+    "/pack/install": deep.install_pack,
+    "/pack/remove": lambda r: deep.remove_pack(),
+    "/deep/status": lambda r: deep.job_status(),
+    "/deep/cancel": lambda r: deep.cancel_analysis(),
+    "/deep/cached": deep.cached,
+    "/updates": deep.check_updates,
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, body, mime="application/json"):
         if not isinstance(body, bytes):
@@ -438,12 +510,45 @@ class Handler(BaseHTTPRequestHandler):
                 <= (210 if self.path == "/projects/save" else 150) * 1024**2
             ):
                 raise ValueError("Maximum upload is 150 MB.")
+            if self.path in ("/session/open", "/session/close"):
+                if size > 64:
+                    return self.reply(400, {})
+                session = self.rfile.read(size)
+                with self.server.session_lock:
+                    now = time.monotonic()
+                    self.server.last_seen = now
+                    if self.path.endswith("/close"):
+                        self.server.tabs.pop(session, None)
+                    else:
+                        self.server.tabs[session] = now
+                return self.reply(200, {})
             if self.path == "/assistant":
                 if size > 65536:
                     raise ValueError("Shorten the assistant request.")
                 from assistant import propose
                 return self.reply(200, propose(json.loads(self.rfile.read(size))))
+            if self.path == "/deep/start":
+                data = self.rfile.read(size)
+                return self.reply(200, deep.start_analysis(
+                    data, self.headers.get("X-Name", "song.mp3")))
             data = self.rfile.read(size)
+            if self.path == "/reference":
+                from reference import measure
+                try:
+                    return self.reply(200, measure(data))
+                except (ValueError, ImportError):
+                    raise
+                except Exception as exc:
+                    raise ValueError("Cannot decode this FSEQ. Check the file or select the XSQ.") from exc
+            if self.path in DEEP_JSON:
+                req = json.loads(data or b"{}")
+                result = DEEP_JSON[self.path](req)
+                if isinstance(result, bytes):
+                    return self.reply(200, result)
+                return self.reply(200, result if result is not None else {"none": True})
+            if self.path == "/rules":
+                with LOCK:
+                    return self.reply(200, vault.rules(json.loads(data or b"{}")))
             if self.path == "/lyrics":
                 from speech_local import transcribe
                 return self.reply(200, transcribe(data))
@@ -555,6 +660,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {})
         except (
             subprocess.TimeoutExpired,
+            json.JSONDecodeError,
             OSError,
             ValueError,
             KeyError,
@@ -568,6 +674,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class LocalServer(ThreadingHTTPServer):
+    def __init__(self, *args, **kwargs):
+        self.tabs = {}
+        self.session_lock = threading.Lock()
+        self.last_seen = time.monotonic()
+        self.background = False
+        super().__init__(*args, **kwargs)
+
+    def idle(self, now):
+        with self.session_lock:
+            # Allow refreshes, sleeping tabs and crashes without keeping
+            # abandoned Windows helpers running indefinitely.
+            return now - self.last_seen > 90 and all(
+                now - seen > 3600 for seen in self.tabs.values()
+            )
+
     def service_actions(self):
         # Reclaim disconnected uploads without touching completed exports.
         if not LOCK.acquire(blocking=False):
@@ -584,15 +705,19 @@ class LocalServer(ThreadingHTTPServer):
                             job.abort()
                         except OSError:
                             pass
+            if self.background and not JOBS and self.idle(time.monotonic()):
+                self.background = False
+                threading.Thread(target=self.shutdown, daemon=True).start()
         finally:
             LOCK.release()
 
 
 if __name__ == "__main__":
     with LocalServer(("127.0.0.1", 0), Handler) as server:
+        server.background = "--background" in sys.argv or sys.stdout is None
         url = f"http://127.0.0.1:{server.server_port}/"
         print(
-            f"LumaConductor 3.0.0   {url}\nKeep this window open. Press Ctrl+C to quit.",
+            f"LumaConductor {VERSION}   {url}\nKeep this window open. Press Ctrl+C to quit.",
             flush=True,
         )
         if "--no-browser" not in sys.argv:

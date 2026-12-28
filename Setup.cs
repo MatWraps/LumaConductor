@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 
 class Setup {
-    const string Title = "LumaConductor 3.0.0";
+    const string Title = "LumaConductor 4.0.0";
     [STAThread]
     static int Main(string[] args) {
         try {
@@ -16,23 +16,23 @@ class Setup {
             string root = extract ? Path.GetFullPath(args[1]) :
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumaConductor", "Current");
             if (!Environment.Is64BitOperatingSystem) throw new Exception("This release requires 64-bit Windows.");
-            if (!extract && MessageBox.Show("Close any running LumaConductor console. Install or update for your Windows account in\n" + root +
+            if (!extract && MessageBox.Show("Save your work and close earlier copies of LumaConductor. Install or update for your Windows account in\n" + root +
                     "\n\nIncludes Python 3.13 and a Start menu shortcut. No administrator rights required.",
                     Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return 0;
             Install(root);
             if (extract) return 0;
-            string exe = Path.Combine(root, "python.exe");
+            string exe = Path.Combine(root, "pythonw.exe");
             string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"LumaConductor.lnk");
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             dynamic link = shell.CreateShortcut(shortcut);
             link.TargetPath = exe;
             link.WorkingDirectory = root;
-            link.Arguments = "prism.py";
+            link.Arguments = "prism.py --background";
             link.Description = Title+" - Local sequence designer";
             link.Save();
-            if (MessageBox.Show("Installed. Start LumaConductor now?\nKeep its console open while using the app.",
+            if (MessageBox.Show("Installed. Start LumaConductor now?",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                Process.Start(new ProcessStartInfo(exe,"prism.py"){WorkingDirectory=root});
+                Process.Start(new ProcessStartInfo(exe,"prism.py --background"){WorkingDirectory=root});
             return 0;
         } catch (Exception e) {
             if(args.Length == 0) MessageBox.Show(e.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);

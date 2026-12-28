@@ -318,7 +318,8 @@ export function setupArrange() {
 let range = null,
   stars = [],
   favIds = [],
-  seed = 0;
+  seed = 0, nextSeed=0;
+export const generationStart=()=>range?range.start/40:null;
 export function prepareRange() {
   range = request;
   $("genRegion").textContent = range
@@ -330,8 +331,9 @@ export function prepareRange() {
     : "Whole timeline · generation locks stay in place";
   $("genRegion").classList.toggle("partial", !!range);
 }
-export async function readGeneration() {
-  seed++;
+export async function readGeneration(preview=false) {
+  nextSeed=seed+1;
+  if(!preview)seed=nextSeed;
   favIds = $("favEffects").checked ? prefs.effects.slice() : [];
   stars = $("favColors").checked
     ? (await post("favorites", "{}")).filter((n) => Object.hasOwn(palettes, n))
@@ -368,7 +370,7 @@ function tune(plan, take) {
     const gap = Math.ceil((variety * pool.length) / 110);
     let options = pool.filter((id) => !gap || !used.slice(-gap).includes(id));
     if (!options.length) options = pool;
-    let id = options[(seed + take + i) % options.length];
+    let id = options[(nextSeed + take + i) % options.length];
     if (!favIds.length && !range && options.includes(e.effect) && variety <= 75)
       id = e.effect;
     if (theme && motifs.has(key)) {
@@ -387,6 +389,7 @@ function tune(plan, take) {
   if (!plan.directed && $("anticipate").checked) {
     for (const [i, c] of cues.entries()) {
       if (!i || !["Build", "Drop"].includes(c.label)) continue;
+      if(s.analysis.deep?.silences?.some(([a,b])=>a*40<c.start && b*40>=c.start-8*s.masterShow.step))continue;
       const hits = s.analysis.hits;
       let from = Math.max(
         cues[i - 1].start,
@@ -438,9 +441,9 @@ function tune(plan, take) {
     }
   }
   for (const [i, c] of plan.clips.entries()) {
-    if (favIds.length) c.effect = favIds[(seed + i + take) % favIds.length];
+    if (favIds.length) c.effect = favIds[(nextSeed + i + take) % favIds.length];
     if (stars.length)
-      c.pick = plan.arrangement.find((r) => r.end > c.start).edit.palette;
+      c.pick = plan.arrangement.find((r) => r.end > (c.lane===15||c.lane===16?c.end:c.start))?.edit.palette || plan.palette;
   }
   if (s.silent && !favIds.length) {
     const swap = (id) => (id >= 58 && id <= 65 ? 84 + id - 58 : id);
@@ -591,8 +594,14 @@ export function splitLocked(plan, old, models, region = range) {
       merged[k] = old.cfg[k];
   return merged;
 }
-export function refine(plan, take, models) {
+import {applyBlocked} from "./rules-core.js";
+export function refine(plan, take, models, blocked) {
   tune(plan, take);
+  for(const clip of plan.clips){
+    if(clip.effect>=50&&clip.effect<=57)
+      clip.params={...clip.params,"Single pass":[[0,1]]};
+  }
+  applyBlocked(plan,blocked);
   for (const entry of models) {
     const m = s.layout.models.find((m) => m.name === entry.name);
     if (

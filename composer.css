@@ -1,0 +1,166 @@
+#composer {
+  width:min(1220px,96vw);height:min(855px,94dvh);max-width:98vw;max-height:96dvh;
+  padding:0;border:1px solid #39435c;border-radius:17px;background:#11141f;color:#f4f5ff;
+  box-shadow:0 24px 90px #02030c99;overflow:hidden;font-size:14px;
+}
+#composer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#composer.cgBasic{width:min(1020px,96vw)}
+#composer [hidden]{display:none!important}
+#composer :is(button,select,input,textarea){min-width:0}
+#composer :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#composer .cgTop,#cgPlayer .cgTop,.cgFooter,.cgTitle,.cgSeek,.cgActions,.cgChecks,#cgSong,#cgSong>div,.cgSwitch{
+  display:flex;align-items:center;gap:10px;
+}
+#composer .cgTop,.cgFooter{padding:14px 21px;background:#191d2c;flex-wrap:wrap}
+#composer .cgTop{border-bottom:1px solid #303549}
+.cgTop h2{margin:0 auto 0 0;font-size:19px;letter-spacing:-.5px}
+#composer .cgSwitch{gap:1px;padding:3px;background:#0d101a;border-radius:10px}
+#composer .cgSwitch button,#cgNav button,#cgCategories button,#cgEdit,#cgMoreStyles,#cgStatus,#cgHelp,#cancelCompose{
+  background:none;border:1px solid transparent;color:#bdc6dd;padding:7px 11px
+}
+#composer .cgSwitch button[aria-pressed=true],#cgNav button[aria-current=true]{background:#253c40;color:var(--mint)}
+#composer :is(#cgEdit,#cgMoreStyles,#cgStatus){color:var(--mint);font-size:12px;padding:4px}
+#composer button:not(:disabled):hover{border-color:#69c6b5}
+#composer h3{font-size:17px;letter-spacing:-.3px;margin:0 0 13px}
+#composer p{color:#b4bed3;font-size:13px;line-height:1.5}
+.cgMain{display:grid;grid-template-columns:165px minmax(0,1fr) 251px;min-height:0}
+.cgBasic .cgMain{grid-template-columns:minmax(0,1fr) 251px}
+#cgBody,#cgSide,#cgNav{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-width:0}
+#cgBody{padding:19px 25px 26px}
+#cgSide,#cgNav{padding:22px 16px;background:#151926;border-left:1px solid #2d3245}
+#cgNav{border:0;border-right:1px solid #2d3245;padding-inline:10px}
+#cgNav button{width:100%;text-align:left;padding:11px 13px;margin:2px 0}
+#cgSong,.cgTitle{justify-content:space-between}
+#cgSong>div{min-width:0}
+#cgSong strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+#cgStatus,#cgTime{flex-shrink:0}
+#composer small,#cgTime,#cgFrom,#cgDescription,#cgFeedback{font-size:12px;color:#aab6ce;line-height:1.45}
+#cgMap{margin:10px 0 3px;background:#090b14;border-radius:8px;position:relative;overflow:hidden}
+#cgWave{display:block;width:100%;height:52px}
+#cgMarks{position:absolute;inset:0}
+#cgMarks button{position:absolute;top:0;height:100%;border-radius:0;padding:0;background:transparent;border:0;border-right:1px solid #0f111f99}
+#cgMarks button:is(:hover,:focus){background:#fff2}
+#cgHead{position:absolute;top:0;bottom:0;width:2px;background:white;pointer-events:none}
+.cgSeek{border-bottom:1px solid #2b3041;padding:2px 0 11px;margin-bottom:17px}
+#cgSeek{flex:1;width:auto;min-width:30px}
+#cgFrom{font-variant-numeric:tabular-nums}
+#composer input[type=range]{accent-color:var(--mint);margin:5px 0}
+#composer [data-page] input[type=range]{width:100%}
+#composer .cgTitle h3{margin:0}
+#cgCategories,.cgChecks{display:flex;flex-wrap:wrap;margin:10px 0;gap:5px}
+#cgCategories button{font-size:12px;padding:6px 9px;background:#1b2030;border-radius:16px}
+#cgCategories button[aria-pressed=true]{background:#332e4d;color:#d6caff;border-color:#9283d4}
+#cgCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(113px,1fr));gap:8px}
+#cgCards button{padding:0;overflow:hidden;background:#191e2e;text-align:left;font-size:12px}
+#cgCards canvas{display:block;width:100%;height:44px;background:#090c17}
+#cgCards button span{display:block;padding:7px 8px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#cgCards button[aria-pressed=true]{border-color:#86f2d0;box-shadow:0 0 0 1px #86f2d0;background:#1c3438;color:var(--mint)}
+#cgDescription{margin:11px 0 15px}
+.cgPair,#cgProfile .profilePick{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#composer .cgPair>div,#cgProfile label{min-width:0}
+#composer .cgPair label,#cgProfile label,#cgSide label,#composer label[for=power]{font-weight:600;font-size:13px;justify-content:space-between}
+#composer .cgPair select,#cgProfile select,#cgPresets,#cgRules select,#cgColor select{display:block;width:100%;margin:6px 0}
+#cgProfile label{display:block}
+#composer output{color:var(--mint)}
+#composer .cgChecks{gap:15px;margin:13px 0}
+#composer label{font-size:13px;gap:7px}
+#composer input[type=checkbox]{margin:0;width:15px;height:15px}
+#composer details:not(#cgSaved details),#cgTour{background:#1a1f30;border:1px solid #303851;padding:11px 14px;margin:12px 0;border-radius:9px}
+#composer summary{cursor:pointer;font-size:13px;color:#c9c0ff;font-weight:600}
+#composer details[open] summary{margin-bottom:10px}
+#composer textarea,#cgPresetName{width:100%;font:inherit;color:white;background:#10141f;padding:10px;border:1px solid #435070;border-radius:8px;margin:7px 0;resize:vertical}
+#composer #cgParsed,#composer #cgFeedback{font-size:12px;color:var(--mint);margin:6px 0 0}
+#composer #cgParsed:empty{display:none}
+#composer #cgSide h3{margin:0 0 7px}
+#cgPlan button{display:grid;text-align:left;width:100%;background:none;padding:8px 0;border:0;border-bottom:1px solid #282e40;border-radius:0;gap:3px}
+#cgPlan button:hover span{color:var(--mint)}
+#cgPlay{width:100%;background:#302c4b;border-color:#685d97;color:#e1daff;margin:15px 0 20px}
+#cgSaved{border-top:1px solid #343a50;padding-top:14px}
+.cgActions button{flex:1;padding:6px 8px}
+#cgSaved summary{margin:12px 0}
+#composer .cgFooter{border-top:1px solid #303549}
+.cgFooter>div{flex:1}
+#composer .cgFooter p{margin:0 7px;font-size:12px}
+#composer #planError,#composer #genRegion.partial{color:#ffbaa9}
+#composer #generate{padding:12px 19px;width:auto;margin:0}
+#composer #director{background:none;padding:0;border:0}
+#composer :is(.inspector,#directorNotes,#audioDynamics,#band)>label{margin:11px 0}
+#composer #sectionList{max-height:none;overflow:visible}
+#composer #sectionList>div{padding:5px 7px;grid-template-columns:42px 76px minmax(90px,1fr) 12% minmax(90px,1fr)}
+#composer #sectionList>div.cgSelected{background:#202f39;border-radius:6px}
+.cgExtra{display:none;grid-column:1/-1;gap:15px;flex-wrap:wrap;align-items:center}
+.cgSelected .cgExtra{display:flex}
+#composer #cgStrips button{display:grid;width:100%;grid-template-columns:1fr 2fr 1fr;gap:12px;align-items:center;text-align:left;margin:4px 0}
+#cgStrips span:first-child{display:flex;height:16px;border-radius:5px;overflow:hidden}
+#cgStrips i{flex:1}
+#cgPlayer{width:min(960px,94vw);padding:15px}
+#cgScreen{display:block;width:100%;margin-top:10px;max-height:70vh;object-fit:contain}
+#cgPosition{text-align:center;margin:6px 0}
+#cgTour strong{color:var(--mint)}
+@media(max-width:1050px){
+  .cgMain{grid-template-columns:minmax(0,1fr) 225px;grid-template-rows:auto minmax(0,1fr)}
+  .cgBasic .cgMain{grid-template-rows:minmax(0,1fr)}
+  #cgNav{display:flex;grid-column:1/-1;gap:4px;padding:5px;overflow-x:auto}
+  #cgNav button{width:auto;white-space:nowrap;padding:7px}
+  #cgBody{padding:14px}
+}
+@media(max-width:790px){
+  #composer .cgMain{display:block;overflow:auto}
+  #cgNav{position:sticky;top:0;z-index:2}
+  #cgBody,#cgSide{overflow:visible}
+  #cgPlan{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #composer .cgTop,#composer .cgFooter{padding:8px;gap:4px}
+  #composer #sectionList>div{grid-template-columns:40px 80px minmax(0,1fr)}
+  #composer .sectionPalette{grid-column:2/-1}
+  #cgTime{display:none}
+  #composer .cgChecks,.cgPair{display:grid;grid-template-columns:1fr}
+  #composer .cgFooter>div{order:3;flex-basis:100%}
+  #generate{margin-left:auto!important}
+}
+#composer [data-page],#composer #scanPanel{background:none;border:0;border-radius:0;min-width:0}
+#composer small{letter-spacing:0;font-weight:400;text-transform:none}
+#composer label{color:#c4cce0}
+#cgSide #cgPlan small{color:#a5b3ce}
+#cgSide #cgPlan button{gap:4px;padding:9px 0}
+#cgSide #cgPlan button span{font-size:13px}
+#composer #cgEnergyHelp{display:block}
+#composer #cgColor select{white-space:nowrap;text-overflow:ellipsis}
+#composer .cgChecks label{cursor:pointer}
+#composer #cgShapeLabel{display:flex;flex-wrap:wrap;margin-top:12px}
+#composer #cgBody .group{padding:14px 0}
+#composer .cgTop #cgHelp{color:#d0c2ff}
+#composer #cgMap #cgMarks button{min-width:0}
+#composer #cgBody .cgPair{align-items:start}
+#composer #cgBody .cgPair label{min-height:20px}
+#cgCards button[aria-pressed=true] span:before{content:"✓ ";color:#9cf6da}
+#composer #cgTour{position:relative;margin:0 0 14px}
+#composer #cgTour p{margin:4px 0 9px}
+#composer #cgNav button[aria-current=true]{font-weight:600}
+#composer #cgSide #cgPlan button:hover{border-bottom-color:var(--mint)}
+#composer #cgSide #cgPlan button span{overflow-wrap:anywhere}
+#composer #cgSide #cgPlan button:hover small{color:#f2f4ff}
+#composer #cgFooter{align-items:center}
+#composer #cgCategories button{white-space:nowrap}
+#composer #cgSide p{overflow-wrap:anywhere}
+#composer #cgStatus:disabled{opacity:.86}
+@media(max-width:790px){
+  #composer .cgMain{scroll-padding-top:60px}
+  #composer #cgSide{border-top:1px solid var(--line)}
+  #composer #cgBody .cgPair{gap:10px}
+  #composer #cgBody #cgSeek{max-width:50vw}
+  #composer .cgTop h2{font-size:15px}
+  #composer #cgHelp{font-size:12px;padding:4px}
+  #composer .cgSwitch button{padding:5px}
+  #composer #sectionList>div{grid-template-columns:36px 68px minmax(0,1fr)}
+}
+#sgBasics{border-bottom:1px solid #363e55;padding-bottom:10px;margin-bottom:12px}
+#sgBasics .cgPair label,#sgDials label{display:block}
+#sgBasics .sgHint{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:5px 0}
+#sgBasics .sgHint select,#sgBasics .sgHint input{min-width:100px;flex:1}
+#sgMain{border-color:#588b99;color:#9eedde}
+#sgLearn summary{cursor:pointer;color:#b9c9ff;font-weight:600}
+#sgDials{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:13px 20px;margin:14px 0}
+#sgDials input{display:block;width:100%;margin:5px 0}
+#sgDials output{float:right;color:#8ce7df}
+#sgAdvanced{margin:14px 0;padding:14px;background:#191e30;border:1px solid #353e5a;border-radius:10px}
+#sgAdvanced small,#sgDetected{color:#bcc8e3}

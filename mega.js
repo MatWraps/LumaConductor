@@ -11,7 +11,7 @@ const fill = (d, w) => sat((w - abs(d)) / 0.018 + 0.5);
 const megaNames = [
   "Globe flurry",
   "Frost switchback",
-  "Hourglass fan",
+  "Comet trails",
   "Velvet cutouts",
   "Orbiting embers",
   "Crystal rosette",
@@ -57,12 +57,20 @@ function megaPattern(id, p, round, t) {
       break;
     }
     case 76: {
-      const throat = 0.5 + 0.18 * sin(turn);
-      const d = abs(y - throat) * 1.7 + 0.14 - 0.14 * cos(turn * 2) - side;
-      const ribs = 0.63 + 0.37 * cos(a * 8 - turn);
-      k = (y > throat ? 0.06 : 0.55) + 0.18 * side + cycle;
-      lum += sat(d * 11) * ribs + glow(d, 0.12);
-      white = 0.95 * glow(d, 0.098) + 0.34 * glow(x, 0.14);
+      // Three staggered points climb through open space with tapering tails.
+      for(let i=0;i<3;i++){
+        const rise=frac(t*.18+i/3);
+        const head=1.58*rise-.06;
+        const trail=head-y;
+        const center=i/3+.13*sin(turn+i*2+y*3)+cycle*.4;
+        const width=.024+.042*sat(1-trail/.48);
+        const beam=stripe(u-center,width)*sat(1-trail/.48)*sat(1+trail*20);
+        if(beam>lum){
+          lum=beam;
+          k=.08+i*.32+.24*trail;
+          white=.94*beam*glow(trail,.065);
+        }
+      }
       break;
     }
     case 77: {

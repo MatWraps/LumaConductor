@@ -385,12 +385,13 @@ function sectionGrid(show, bars) {
       return { start, end, label, name: label + " " + n };
     });
   const rows = [];
+  const performed=show.phase ? show.beats.filter(b=>b.label==="1").map(b=>b.start) : null;
   for (let i = 0, start = 0; start < show.frames; i++) {
-    const end = Math.min(
+    const end = performed ? (performed[(i+1)*bars] ?? show.frames) : Math.min(
       show.frames,
       Math.round(show.offset + (i + 1) * 4 * bars * show.step),
     );
-    const last = Math.min(
+    const last = performed ? Math.min((i+1)*bars,performed.length) : Math.min(
       (i + 1) * bars,
       Math.ceil((end - show.offset) / (4 * show.step) - 1e-6),
     );
@@ -438,7 +439,8 @@ function styleSettings() {
     frames: session.masterShow.frames,
     bpm: session.master.bpm,
     offset: session.master.offset,
-    rows: styleRows.map(({ start, end, style, color, label }) => ({
+    rows: styleRows.map(({ start, end, style, color, label, strength, accents }) => ({
+      strength, accents,
       label,
       start,
       end,
@@ -496,6 +498,8 @@ function loadGrid() {
           prior?.find((p) => p && p.start === row.start && p.end === row.end))
         : prior?.[i];
     if (r && (id === "0" || (r.start === row.start && r.end === row.end))) {
+      if([65,85,100,115,135].includes(r.strength))row.strength=r.strength;
+      if(r.accents===false)row.accents=false;
       if (typeof r.style === "string" && Object.hasOwn(presets, r.style))
         row.style = r.style;
       if (typeof r.color === "string" && Object.hasOwn(palettes, r.color))
@@ -504,6 +508,23 @@ function loadGrid() {
   });
   drafts[id] = styleRows;
   previewPalettes();
+}
+import {stagePalette,stageOptions,classify} from "./stage.js";
+function plannedPalette(rows,base,mode){
+  const automatic=$("method").value==="director"&&!session.silent;
+  const raw=session.master.musicSections||session.analysis.map?.cues||session.masterShow.sections;
+  const o=stageOptions(session,$);
+  if($("styleGrid").value==="0"&&raw.length===rows.length){
+    const tally={},labels=automatic?classify(raw,o.g,session.master.musicSections):raw;
+    rows.forEach((r,i)=>{
+      r.label=labels[i].label;
+      tally[r.label]=(tally[r.label]||0)+1;
+      r.name=r.label+" "+tally[r.label];
+    });
+  }
+  const normal=palettePlan(rows,base,mode);
+  if(!automatic||$("myRotation").checked||$("favColors").checked)return normal;
+  return stagePalette(rows,normal,o,presets[base][0],mode);
 }
 function previewPalettes() {
   const base = $("autoStyle").value,
@@ -516,7 +537,7 @@ function previewPalettes() {
     scroll = list.scrollTop;
   list.replaceChildren();
   $("sectionCount").textContent = styleRows.length + " sections";
-  let suggestions = palettePlan(styleRows, base, mode);
+  let suggestions = plannedPalette(styleRows, base, mode);
   $("oneColor").hidden = mode !== "single";
   $("fixedName").textContent = fixedPalette;
   colorStrip($("fixedSwatches"), palettes[fixedPalette]);
@@ -548,7 +569,7 @@ function previewPalettes() {
     style.value = part.style || "";
     style.onchange = () => {
       part.style = style.value;
-      suggestions = palettePlan(styleRows, base, mode);
+      suggestions = plannedPalette(styleRows, base, mode);
       refreshers.slice(i).forEach((fn) => fn());
     };
     menu.setAttribute("aria-label", part.name + " palette");
@@ -581,6 +602,7 @@ function previewPalettes() {
         : !part.pick && custom
           ? session.master.colors
           : palettes[colorName];
+      workspace?.changed();
       chips.replaceChildren(
         ...colors.map((color) => {
           const chip = document.createElement("i");
@@ -595,6 +617,7 @@ function previewPalettes() {
     list.append(row);
   });
   list.scrollTop = scroll;
+  workspace?.changed();
 }
 function suggestStyles() {
   const base = $("autoStyle").value;
@@ -666,20 +689,24 @@ function chooseTake(i) {
       " layers. Save design keeps this version.",
   );
 }
-import { prepareRange, readGeneration, refine } from "./arrange.js";
+import { prepareRange, readGeneration, refine, generationStart } from "./arrange.js";
+import {setupComposer} from "./composer.js";
+let workspace;
+function makePlan(i,current){
+  const models = structuredClone(current.models);
+  const blocked = new Set(activeRule()?.blocked || []);
+  const plan = workspace.customize(scoreInstruments(buildTake(i), i));
+  if(plan.stage?.sparkle&&!blocked.has(1)&&!$("myRotation").checked&&!$("favEffects").checked)
+    addSparkleEnding(plan,session.analysis,session.masterShow.frames);
+  return { ...refine(plan, i, models, blocked), models, personal: current.personal };
+}
 async function generateShow() {
   $("generate").disabled = true;
+  $("planError").textContent="";
   try {
     await readGeneration();
     const current = saveDesign();
-    const plans = [0, 1, 2].map((i) => {
-      const models = structuredClone(current.models);
-      return {
-        ...refine(buildTake(i), i, models),
-        models,
-        personal: current.personal,
-      };
-    });
+    const plans = [0,1,2].map(i=>makePlan(i,current));
 
     if (
       plans.some(
@@ -749,7 +776,14 @@ function buildTake(take) {
   };
   const draft = timeline(session.track.duration, plan, session.analysis.env);
   plan.sectionPlan = styleSettings();
-  const cues = splitCues(session.masterShow.sections, styleRows);
+  const sourceCues=session.master.musicSections||session.analysis.map?.cues||session.masterShow.sections;
+  if(!styleRows.length||styleRows.at(-1).end!==draft.frames)throw Error("The song changed. Reopen Auto Generate once the waveform is ready.");
+  // A prior take may have snapped automatic boundaries to sound cues.
+  // Pair by section before splitting so regenerating cannot create slivers.
+  const gridRows=plan.sectionPlan.grid==="0"&&sourceCues.length===styleRows.length
+    ? styleRows.map((r,i)=>({...r,start:sourceCues[i].start,end:sourceCues[i].end}))
+    : styleRows;
+  const cues = splitCues(sourceCues, gridRows);
   if ($("method").value !== "quick" || (styleName==="Christmas Eve"&&!custom&&!$("favEffects").checked)) return direct(plan, cues, draft, take);
   // Keep the actual impact frame, even when the tempo estimate is half-time.
   const byPart = {
@@ -781,7 +815,9 @@ function buildTake(take) {
         : Math.max(1, Math.round((q.end - q.start) / length));
     for (let k = 0; k < count; k++) {
       const i = plan.arrangement.length;
-      const end = q.start + Math.round(((q.end - q.start) * (k + 1)) / count);
+      const aim = q.start + Math.round(((q.end - q.start) * (k + 1)) / count);
+      const room = Math.floor((q.end-q.start)/count*.4);
+      const end = k+1===count ? q.end : alignCut(aim,aim-room,aim+room,draft.step);
       const profile = !custom && profiles[style || styleName];
       const choices = profile
         ? (["Break","Intro"].includes(q.label) ? profile.quiet : loud ? profile.peak : rotation)
@@ -1066,9 +1102,17 @@ async function sendProject(id, path) {
   $("create").hidden = true;
   info("Rendered in xLights · " + session.latestTitle);
 }
-import { setupDirector, openDirector, direct } from "./director.js";
+import { setupDirector, openDirector, addSparkleEnding, direct, scoreInstruments, alignCut } from "./director.js";
+
+import { activeRule } from "./rules.js";
 function setupConductor() {
   setupDirector();
+  workspace=setupComposer({
+    start:generationStart, rows:()=>styleRows, fixed:()=>fixedPalette,
+    setFixed:n=>{if(Object.hasOwn(palettes,n))fixedPalette=n},
+    refresh:previewPalettes,loadGrid,
+    preview:async()=>{await readGeneration(true);return makePlan(0,saveDesign())}
+  });
   $("layout").onclick = () => {
     $("connection").textContent =
       "Import the show folder last saved in xLights, or choose another saved layout. To correct wiring or positions, edit and save in xLights, then refresh here.";
@@ -1158,6 +1202,7 @@ function setupConductor() {
     openStyleGrid();
     openDirector();
     $("composer").showModal();
+    workspace.open();
   };
   $("uncompose").onclick = () => {
     if (previousDesign) {

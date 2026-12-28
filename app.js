@@ -438,10 +438,14 @@ function clearArrangement() {
     omit: [],
   };
   delete session.master.sectionPlan;
+  delete session.master.stageSections;
+  delete session.master.stage;
   session.cfg = session.master;
   resetHistory();
 }
 import {soundMarkers} from "./acoustics.js";
+import { deepTrackChanged, drawDeep, deepTimingTracks } from "./deep.js";
+import {resolvePulse} from "./stage.js";
 function setTrack(buffer, file) {
   if (buffer.duration > 1800 || buffer.duration < 0.5)
     throw Error("Use a song between half a second and 30 minutes.");
@@ -480,6 +484,7 @@ function setTrack(buffer, file) {
   } else {
     session.analysis = analyze(buffer);
     listen(buffer, session.analysis);
+    resolvePulse(session.analysis);
   }
 
   $("bpm").value = file ? session.analysis.bpm : 120;
@@ -490,6 +495,7 @@ function setTrack(buffer, file) {
       ? file.name
       : "Neon Drift · Demo";
   $("duration").textContent = "/ " + clock(session.track.duration);
+  deepTrackChanged(session.silent ? null : file);
   $("ruler").replaceChildren(
     ...Array.from({ length: 7 }, (_, i) => {
       const el = document.createElement("span");
@@ -549,7 +555,7 @@ function setPreviewLift() {
     previewScale[peak] = 1 + (amount / 100) * 3 * shadow * shadow;
   }
 }
-function previewColor(r, g, b) {
+export function previewColor(r, g, b) {
   const scale = previewScale[Math.max(r, g, b)];
   return (
     "rgb(" +
@@ -729,6 +735,7 @@ function draw() {
   c.fillStyle = "#fff";
   c.fillRect(pos, 0, 1.6, H - 6);
   c.fillRect(pos - 3, 0, 7, 5);
+  drawDeep();
 }
 async function post(url, body, id = "") {
   const res = await fetch("/" + url, {
@@ -768,7 +775,7 @@ function openExport(send = false) {
       $("destination").value === "show"
         ? session.connection.folder +
           " / LumaConductor Exports · Paths relative to this show folder."
-        : "Home folder / LumaConductor Exports · Absolute file paths.";
+        : "Your exports folder (change it in Settings) · Absolute file paths.";
   };
   $("destination").onchange();
   $("modes").hidden = !ready;
@@ -884,6 +891,7 @@ async function create() {
       masterFade: session.masterShow.masterFade,
       sections: session.masterShow.sections,
       soundCues: soundMarkers(session.master,session.masterShow.frames),
+      timingTracks: deepTimingTracks(session.show.frames),
       layers: session.masterShow.clips.map(named),
       title: $("title").value,
       models: session.active.map((m) => ({
@@ -977,10 +985,14 @@ function loadFile(buttonId, inputId, load) {
     const file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    const loadingSong=inputId==="music";
+    if(loadingSong)$("compose").disabled=true;
     try {
       await load(file);
     } catch (err) {
       info(err.message);
+    } finally {
+      if(loadingSong)$("compose").disabled=false;
     }
   };
 }

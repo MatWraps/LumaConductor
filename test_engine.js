@@ -19,6 +19,8 @@ import {
 } from "./motion.js";
 import { palettePlan, sectionGrid, splitCues } from "./conductor.js";
 import { matchModels, remapDesign, validatedPreset } from "./library.js";
+import { deepMusic, deepTracks, gridFrom, deepWords, validDeep } from "./deep-core.js";
+import { compileRules, PRESETS, applyBlocked, ruleState } from "./rules-core.js";
 
 const results = document.getElementById("results");
 function assert(ok, what) {
@@ -469,7 +471,7 @@ import { resize, removeSection, validateSections } from "./sections.js";
   removeSection(rows, 0);
   validateSections(rows, 480);
   assert(rows[0].label === "Unmarked", "clear final section");
-  const ping = (speed) =>
+  const ping = (speed,effect=57,params={}) =>
     score(
       timeline(
         12,
@@ -479,12 +481,35 @@ import { resize, removeSection, validateSections } from "./sections.js";
           bars: 2,
           clips: [],
           effects: [57],
-          edits: { 0: { speed, effect: 57, palette: "Aurora" } },
+          edits: { 0: { speed, effect, params, palette: "Aurora" } },
         },
         env,
       ),
       { env },
     );
+  const sample=(show,f)=>{
+    const rgb=new Uint8ClampedArray(panel.points.length*3);
+    paint(panel,f,show,rgb);
+    return rgb.join(",");
+  };
+  const climb=ping(1,52,{"Single pass":[[0,1]],"Rising fill":[[0,1]]});
+  const probe={...panel,points:[{...panel.points[0],Y:.05},{...panel.points[0],Y:.95}]};
+  const pixels=new Uint8ClampedArray(6);
+  paint(probe,Math.floor(climb.scenes[0].end/2),climb,pixels);
+  assert(pixels.slice(0,3).some(Boolean)&&!pixels.slice(3).some(Boolean),"ground lights before roof");
+  paint(probe,climb.scenes[0].end-1,climb,pixels);
+  assert(pixels.slice(0,3).some(Boolean)&&pixels.slice(3).some(Boolean),"full height before drop");
+  const stars=ping(1,1,{"Twinkle only":[[0,1]],"Light level":[[0,1],[1,0]]});
+  const lastStar=stars.scenes[0].end-1;
+  assert(!sample(stars,lastStar).split(",").some(Number),"sparkles reach black");
+  assert(Array.from({length:40},(_,f)=>sample(stars,f)).some(x=>x.split(",").some(Number)),"sparkles visible");
+  const wash=ping(1,67,{"Still wash":[[0,1]]});
+  assert(sample(wash,8)===sample(wash,53),"stationary Silk");
+  const pass=ping(1,57,{"Single pass":[[0,1]]});
+  const rapid=ping(3,57,{"Single pass":[[0,1]]});
+  assert(sample(pass,8)!==sample(pass,75),"sweep moves");
+  for(const f of [8,33,75,111])
+    assert(sample(pass,f)===sample(rapid,f),"single pass follows clip length");
   const fast = ping(1),
     slow = ping(0.5);
   for (let i = 0; i < 80; i++) {
@@ -610,5 +635,151 @@ import { splitLocked } from "./arrange.js";
     );
   }
 }
+
+// Deep analysis conversion and Show Rules.
+{
+  const n = 1600; // 40 s
+  const mix = Array.from({ length: n }, (_, i) => (i < 400 ? 40 : i < 800 ? 120 : i < 1000 ? 90 : 230));
+  const deep = {
+    format: "LumaAnalysis/1", duration: 40, meter: 4,
+    tempo: { bpm: 119.8, steady: true }, beats: Array.from({ length: 80 }, (_, i) => 0.25 + i * 0.5),
+    downbeats: Array.from({ length: 20 }, (_, i) => 0.25 + i * 2), bars: Array.from({ length: 21 }, (_, i) => i * 2),
+    sections: [
+      { start: 0, end: 10, label: "Intro", app: "Intro", group: "A", confidence: 1, bars: 5 },
+      { start: 10, end: 20, label: "Verse", app: "Verse", group: "B", confidence: .8, bars: 5 },
+      { start: 20, end: 25, label: "Build", app: "Build", group: "C", confidence: .7, bars: 2 },
+      { start: 25, end: 40, label: "Drop", app: "Drop", group: "D", confidence: .9, bars: 8 },
+    ],
+    events: { kick: [[25, 1], [25.5, .9], [25.5, .5]], snare: [], hats: [], bass: [] },
+    lyrics: { words: [{ word: "Snow,", start: 11, end: 11.4 }], lines: [{ text: "Snow", start: 11, end: 11.4 }] },
+    key: { spans: [{ start: 0, end: 40, name: "C minor" }] }, drops: [25], builds: [{ start: 20, end: 25, riser: true }],
+    curves: { energy: { mix }, hits: [[], [], []] },
+  };
+  assert(validDeep(deep), "deep result accepted");
+  const grid = gridFrom(deep);
+  assert(grid.bpm === deep.tempo.bpm && grid.offset === 250, "deep beat grid");
+  const show = { frames: n, step: 20 };
+  const music = deepMusic(show, deep);
+  assert(music.cues.map((q) => q.label).join() === "Intro,Verse,Build,Drop", "deep sections");
+  assert(music.cues[3].start === 1000 && music.cues.at(-1).end === n, "deep section frames");
+  assert(music.intensity[1001] > music.intensity[900], "drop is brighter than the build");
+  assert(deepWords(deep)[0].word === "snow", "deep lyric words");
+  const tracks = deepTracks(deep, n);
+  for (const t of tracks)
+    for (const l of t.layers)
+      l.forEach((m, i) => assert(m.end > m.start && (!i || m.start >= l[i - 1].end), "timing marks " + t.name));
+  assert(tracks.find((t) => t.name === "Deep Lyrics").layers.length === 2, "lyrics phrases and words");
+  assert(tracks.find((t) => t.name === "Deep Kick").layers[0].length === 2, "duplicate hits merged");
+  show.sections = music.cues;
+  const r = compileRules(PRESETS.Headliner, show, null);
+  assert(r.gain[999] < 0.3 && r.gain[1000] === 1, "clear-out completes on the drop frame");
+  assert(Math.abs(r.gain[1300] - 0.6) < 0.01, "settles after the drop");
+  assert(r.gain[n - 1] === 0, "ends dark");
+  assert(r.white[500] === 0 && r.white[1400] === 1, "white only at peaks");
+  assert(r.weight({ role: "Tree 360", name: "T" }) === 1 && r.weight({ role: "Outline", name: "O" }) === 0.7, "featured props");
+  assert(compileRules(null, show, null) === null, "rules off");
+  const plan = applyBlocked({ effects: [3, 4, 5], clips: [{ effect: 4 }], edits: { 1: { effect: 4 } } }, new Set([4]));
+  assert(!JSON.stringify(plan).includes('"effect":4') && plan.effects.join() === "3,5", "blocked effects replaced");
+  ruleState.active = null;
+}
+import {refineAnalysis, performedClock} from "./deep-core.js";
+{
+  const beats=Array.from({length:96},(_,i)=>i*.5);
+  const downbeats=beats.filter((_,i)=>i%4===0);
+  const source={
+    format:"LumaAnalysis/1",duration:48,beats,downbeats,bars:[...downbeats,48],
+    tempo:{bpm:118.9},meter:3,methods:{stems:"demucs-htdemucs"},
+    sections:[{label:"Build",start:0,end:15.5},{label:"Drop",start:15.5,end:32},
+              {label:"Drop",start:32,end:48}],
+    builds:[{start:0,end:15.5,drop:15.5}],
+    events:{kick:[[15.5,.28],[16,.81],[16.5,.95],[17,.95],[17.5,.9]],snare:[[3,.9]]},
+    curves:{energy:{mix:[1],drums:Array.from({length:1920},(_,i)=>i<600?0:98)}}
+  };
+  const result=refineAnalysis(source);
+  assert(result.tempo.bpm===120 && result.meter===4,"dominant pulse and meter");
+  assert(result.drops.join()==="16" && result.sections[0].end===16 &&
+    result.builds[0].drop===16 && result.builds[0].end===16,"pickup vs sustained kick train");
+  assert(source.sections.length===3&&source.meter===3,"preserve source analysis");
+  assert(!result.events.snare.length,"suppress hits without drum support");
+  const triple=refineAnalysis({...source,meter:3,downbeats:beats.filter((_,i)=>i%3===0)});
+  assert(triple.meter===3,"preserve triple meter");
+  const c=performedClock({beats:[.5,1,1.6,2.3],downbeats:[.5],meter:3},120);
+  assert(c.phase[64]===2 && c.phase[52]===1.5 && c.beats[2].label==="3","performed beat clock");
+  let rejected=false;
+  try{applyBlocked({effects:[10]},new Set([10]))}catch{rejected=true}
+  assert(rejected,"never silently generate a completely blocked rotation");
+}
+import {classify,resolvePulse,stagePalette,stageMotion,alignReturns,swellPeaks,backingLevels,openingSwell,recurringSwells,supportSolo} from "./stage.js";
+{
+  const track=[{label:"Build",start:0,end:80},{label:"Drop",start:80,end:160}];
+  assert(classify(track,"Classical")[1].label==="Crest","orchestral climax");
+  assert(classify(track,"Rock")[1].label==="Chorus","rock chorus");
+  assert(classify(track,"Electronic")[1].label==="Drop","dance drop");
+  assert(classify(track,"Acoustic",true)===track,"preserve manual timing");
+  const a={bpm:60,offset:520,hits:[new Float32Array(1200)]};
+  for(let f=1;f<1200;f+=40)a.hits[0][f]=1;
+  resolvePulse(a);assert(a.bpm===60,"no midpoint attacks");
+  for(let f=21;f<1200;f+=40)a.hits[0][f]=1;
+  resolvePulse(a);assert(a.bpm===120&&a.offset===20,"verify half time");
+  const picks=stagePalette(track,[{pick:"Lagoon"},{pick:"Aurora"}],{occasion:"Halloween",color:0},"Lagoon","vary");
+  assert(picks[0].pick==="Witching hour"&&picks[1].pick===picks[0].pick,"hold occasion palette");
+}
+{
+  const phrase=(motion,effect,turn)=> {
+    const edit={effect,speed:1,params:{}};
+    motion({edit,start:turn*80,end:turn*80+80,peak:true,turn});
+    return edit;
+  };
+  const cues=[{label:"Build",start:0,end:122,part:{}},{label:"Verse",start:122,end:280,part:{}}];
+  const signal=new Float32Array(280).fill(.2);
+  signal[120]=1;
+  alignReturns(cues,[120],{rms:signal,bass:signal},20);
+  assert(!cues[1].arrival,"ignore isolated drum");
+  signal.fill(.55,120);
+  alignReturns(cues,[120],{rms:signal,bass:signal},20);
+  assert(cues[0].end===120&&cues[1].start===120&&cues[1].arrival,"land on sustained return");
+  const release=[{label:"Verse",start:0,end:240,part:{}},{label:"Break",start:240,end:400,part:{}}];
+  const envelope=new Float32Array(400).fill(.4);
+  envelope.fill(.65,160,240);
+  alignReturns(release,[160],{rms:envelope,bass:envelope},20);
+  assert(release[0].end===160&&release[1].start===160&&release[1].breakHit,"break on attack before decay");
+  const flat=release.map(r=>({...r,start:r.label==="Verse"?0:240,end:r.label==="Verse"?240:400}));
+  envelope.fill(.65,240);
+  alignReturns(flat,[160],{rms:envelope,bass:envelope},20);
+  assert(flat[1].start===240,"no early break without a sustained fall");
+  const envelopeTest=new Float32Array(360).fill(.12);
+  for(const f of [60,140,220,300])envelopeTest[f]=1;
+  assert(!swellPeaks(envelopeTest,0,360,20).length,"ignore isolated kicks");
+  for(const f of [60,140,220,300]){
+    for(let j=-20;j<=8;j++)envelopeTest[f+j]=.12+.7*(1-Math.abs(j)/(j<0?20:8));
+  }
+  const peaks=swellPeaks(envelopeTest,0,360,20);
+  assert(peaks.length===4&&Math.abs(peaks[0]-60)<=3,"follow repeated swells");
+  const bed=backingLevels(new Float32Array(120).fill(.4,40,80),1,0,120,55);
+  assert(!bed[0][1]&&bed[4][1]>.5&&!bed.at(-1)[1],"backing follows audio");
+  const intro=[{label:"Intro",start:0,end:100,part:{}},{label:"Build",start:100,end:180,part:{}},{label:"Verse",start:180,end:500,part:{}}];
+  const rise=new Float32Array(500).fill(.2);
+  rise[182]=1;
+  assert(!openingSwell(intro,[182],{rms:rise,bass:rise},20),"isolated hit is not a swell");
+  for(let i=182;i<222;i++)rise[i]=.2+(i-182)*.014;
+  const edge=openingSwell(intro,[182],{rms:rise,bass:rise},20);
+  assert(edge?.onset===182&&edge.peak>=217&&edge.peak<=222,"hold until opening swell crests");
+  intro[1].part.color="Lagoon";
+  assert(!openingSwell(intro,[182],{rms:rise,bass:rise},20),"respect custom opening palette");
+  const cast=Array.from({length:30},(_,i)=>({points:[{X:i/30}]}));
+  const partners=supportSolo(cast,cast[0],0,55);
+  assert(partners.length===3&&partners.every(p=>p.model!==cast[0]&&p.opacity<60),"spread solo support");
+  assert(!supportSolo(cast.slice(0,3),cast[0],0,55).length,"small layout stays simple");
+  const phraseAudio=new Float32Array(600).fill(.1);
+  for(const f of [60,220,380,540])for(let i=-28;i<=8;i++)phraseAudio[f+i]=1-Math.abs(i)/36;
+  const echoes=recurringSwells({rms:phraseAudio,bass:phraseAudio},60,600,20);
+  assert(echoes.join(",")==="220,380,540","follow the sound, skip intervening bars");
+  const normal=stageMotion(32);
+  assert(phrase(normal,55,0).params["Still wash"],"no looping gather background");
+  assert(phrase(normal,84,1).effect===84,"allow a peak");
+  assert(phrase(normal,18,2).params["Still wash"],"separate motion phrases");
+  assert(phrase(stageMotion(0),84,1).params["Still wash"],"stationary background");
+  assert(phrase(stageMotion(95),18,1).speed>1,"active movement");
+}
 results.textContent =
-  "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, timing, gaps, layers and all " + fx.length + " effects";
+  "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, timing, gaps, layers, deep analysis, show rules and all " + fx.length + " effects";

@@ -303,9 +303,9 @@
     "Wave",
     "E_CHOICE_Wave_Type=Triangle,E_CHOICE_Fill_Colors=Palette,E_CHECKBOX_Mirror_Wave=1,E_SLIDER_Thickness_Percentage=29,E_TEXTCTRL_Wave_Speed={rate}"
   ],
-  "Hourglass fan": [
-    "Fan",
-    "E_SLIDER_Fan_Num_Blades=7,E_SLIDER_Fan_Blade_Width=63,E_SLIDER_Fan_CenterY=0,E_TEXTCTRL_Fan_Revolutions={cycles}"
+  "Comet trails": [
+    "Spirals",
+    "E_SLIDER_Spirals_Count=3,E_TEXTCTRL_Spirals_Rotation=0.5,E_TEXTCTRL_Spirals_Movement={cycles},E_SLIDER_Spirals_Thickness=22"
   ],
   "Velvet cutouts": [
     "Shape",

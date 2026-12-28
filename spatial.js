@@ -27,6 +27,7 @@ export function fields(id) {
         ["Width", 0.03, 0.5, 0.01, 0.42],
         ["Twist", -2, 2, 0.05, 0.25],
       ],
+      1: [["Twinkle only",0,1,1,0]],
       2: [...origin, width],
       7: [
         ["Arms", 1, 16, 1, 4],
@@ -60,10 +61,11 @@ export function fields(id) {
       118: [["Wraps",.5,7,.1,2.7],["Twist",-1,1,.01,.38]],
       119: [["Origin X",0,1,.01,.5],["Origin Y",0,1,.01,.48],["Period",1,12,.1,4.5],["Width",.03,.3,.005,.095]],
 
+      67: [["Still wash",0,1,1,0],["Drift",0,1,.01,0]],
       120: [["Flicker",0,.4,.01,.16]],
       91: [["Trail", 0.1, 5, 0.1, 1.5]],
     }[id] ||
-    (isReveal(id) && [...origin,["Turns",0,3,.05,id===126?0:.95],
+    (isReveal(id) && [...origin,["Turns",0,3,.05,id===126?0:.95],["Inward",0,1,1,0],["Tilt",0,180,1,0],["Echo",0,1,.05,.45],
       ["Width",.01,.085,.005,.033],["Aspect",.25,5,.05,1],
       ...(id===122?[["Points",4,9,1,5]]:[])]) ||
     (id >= 103
@@ -75,6 +77,8 @@ export function fields(id) {
             ["Angle", -180, 180, 1, 0],
             ["Width", 0.03, 0.7, 0.01, 0.167],
             ["Softness", 0.2, 4, 0.1, 1],
+            ...(id===52?[["Rising fill",0,1,1,0]]:[]),
+            ["Single pass", 0, 1, 1, 0],
             ["Travel", 0.2, 3, 0.01, 1.34],
           ]
         : id >= 58 && id <= 65

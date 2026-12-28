@@ -1,6 +1,6 @@
 import {setupScan,openScan,scanMarks,checkScan} from "./lyric-scan.js";
 import { profiles } from "./profiles.js";
-import {setupSounds,openSounds,soundLayers} from "./sound-cues.js";
+import {setupSounds,openSounds,soundLayers,impactFrames} from "./sound-cues.js";
 import { session as s } from "./session.js";
 import { $, info } from "./app.js";
 import { presets, fx } from "./engine.js";
@@ -74,6 +74,7 @@ export function setupDirector(){
   };
 }
 export function openDirector(){
+  openBand();
   if(track!==s.track){
     track=s.track;
     const choice=freedomNames.indexOf(s.master.directed?.freedom);
@@ -84,6 +85,42 @@ export function openDirector(){
 
   describe();
   openSounds();openScan();
+}
+
+// Add a removable Starfall clip only in the last uninterrupted musical phrase.
+export function addSparkleEnding(plan,a,frames){
+  const rms=a?.rms;
+  if(!rms?.length||!plan.arrangement?.length||plan.clips.length>=1190)return;
+  const gaps=rests(rms);
+  for(const [lo,hi] of a.deep?.silences||[])gaps.push([Math.round(lo*40),Math.round(hi*40)]);
+  for(const c of plan.clips)if(c.effect===102)gaps.push([c.start,c.end]);
+  let end=Math.min(frames,rms.length);
+  let peak=0;
+  for(const v of rms)peak=Math.max(peak,v);
+  while(end&&rms[end-1]<=peak*.012)end--;
+  for(const [lo,hi] of gaps.sort((a,b)=>b[1]-a[1]))if(hi>=end)end=Math.min(end,lo);
+  const last=plan.arrangement.find(r=>r.end>=end);
+  if(!last||last.empty||end<120)return;
+  const duration=Math.max(160,Math.min(320,Math.round(12*2400/plan.bpm)));
+  let start=Math.max(0,end-duration);
+  for(const [,hi] of gaps)if(hi<=end)start=Math.max(start,hi);
+  if(end-start<100)return;
+  const average=(lo,hi)=>{
+    let sum=0;
+    for(let i=lo;i<hi;i++)sum+=rms[i];
+    return sum/(hi-lo);
+  };
+  const softEnd=average(end-24,end)<.55*average(start,end-24);
+  const protectedTail=plan.clips.some(c=>c.end>start&&c.start<end&&
+    (c.effect>=92&&c.effect<=102||c.effect>=121||c.params?.["Rising fill"]))||
+    plan.directed?.notes?.trim()||plan.sectionPlan?.rows?.some(r=>r.end>start&&(r.style||r.color));
+  const takeover=softEnd&&!protectedTail;
+  const span=end-start;
+  plan.clips.push({effect:1,target:"All",lane:1+plan.clips.reduce((v,c)=>Math.max(v,c.lane),0),
+    start,end,speed:1,pick:last.edit.palette||plan.palette,reverse:false,
+    opacity:takeover?100:82,blend:takeover?"Replace":"Screen",
+    fades:{rise:Math.round(span*.32),fall:0,curve:"smooth"},
+    params:{"Twinkle only":[[0,1]],"Light level":[[0,1.3],[.32,1.3],[.62,.78],[.86,.18],[1,0]]}});
 }
 
 function rests(rms){
@@ -121,11 +158,11 @@ function sustain(rows,style,take,level,still=false){
   const out=[];
   for(let i=0;i<rows.length;){
     const first=rows[i],part=first.cue.part;
-    if(first.rest || part.color || !lyrical.has(part.style||style)){out.push(first);i++;continue}
+    if(first.verse || first.rest || part.color || part.strength || part.accents===false || !lyrical.has(part.style||style)){out.push(first);i++;continue}
     let stop=i+1;
     while(stop<rows.length){
       const r=rows[stop],p=r.cue.part;
-      if(r.rest||r.mark||p.color||p.style!==part.style||(p.style&&p!==part))break;
+      if(r.verse||r.rest||r.mark||p.color||p.strength||p.accents===false||p.style!==part.style||(p.style&&p!==part))break;
       stop++;
     }
     // Minimize short fragments at either end of each uninterrupted run.
@@ -152,16 +189,20 @@ function sustain(rows,style,take,level,still=false){
   return out;
 }
 // Compare changes in timbre and loudness across each candidate phrase boundary.
-function phrases(cues,step,take,marks,gaps,level){
+function phrases(cues,step,take,marks,gaps,level,scale=1,holdVerse=false){
   const rows=[],a=s.analysis;
   const cuts=[...marks.map(c=>c.start),...gaps.flat()].sort((x,y)=>x-y);
-  const span=Math.max(32,step*(step>25?4:8)*[1,2,1][take]*[2,1,1,.62][level]);
+  const span=Math.max(32,step*scale*(step>25?4:8)*[1,2,1][take]*[2,1,1,.62][level]);
   for(const cue of cues){
     const boundaries=[...new Set([cue.start,...cuts.filter(f=>f>cue.start&&f<cue.end),cue.end])];
     for(let i=1;i<boundaries.length;i++){
       let start=boundaries[i-1],end=boundaries[i];
       const rest=gaps.some(([lo,hi])=>start>=lo&&end<=hi);
-      const count=rest?1:Math.max(1,Math.round((end-start)/span));
+      // In Take A the verse is one visual phrase. Keep explicit cuts and
+      // leave marked phrases on their normal clock for timed lyric layers.
+      const verse=holdVerse&&cue.label==="Verse"&&!rest&&!cue.part.style&&
+        !marks.some(m=>m.start===start);
+      const count=rest||verse||cue.repeats?.length||cue.opening||cue.swells?.length?1:Math.max(1,Math.round((end-start)/span));
       const block=(end-start)/count,first=start;
       for(let j=1;j<=count;j++){
         const aim=first+j*block;
@@ -175,7 +216,8 @@ function phrases(cues,step,take,marks,gaps,level){
             if(weight>best){best=weight;cut=f}
           }
         }
-        rows.push({start,end:cut,rest,cue,mark:marks.find(m=>m.start===start)?.kind});
+        if(j<count && a.deep)cut=alignCut(aim,start+Math.ceil(block*.4),end-Math.ceil(block*.4),step);
+        rows.push({start,end:cut,rest,cue,verse,mark:marks.find(m=>m.start===start)?.kind});
         start=cut;
       }
     }
@@ -185,10 +227,10 @@ function phrases(cues,step,take,marks,gaps,level){
   const result=[];
   for(const r of rows){
     const prev=result.at(-1);
-    const editable=prev&&!s.master.musicSections&&!r.mark&&prev.rest===r.rest&&
+    const editable=prev&&!prev.verse&&!r.verse&&!s.master.musicSections&&!r.mark&&prev.rest===r.rest&&
       $("styleGrid").value==="0"&&!prev.cue.part.color&&!r.cue.part.color&&
-      prev.cue.part.style===r.cue.part.style;
-    if(editable&&(r.rest||prev.end-prev.start<(prev.mark?step*3:45)||
+      prev.cue.part.style===r.cue.part.style&&prev.cue.part.strength===r.cue.part.strength&&prev.cue.part.accents===r.cue.part.accents;
+    if(editable&&r.cue.label!=="Drop"&&(r.rest||prev.end-prev.start<(prev.mark?step*3:45)||
          (r.end-r.start<45&&r.cue.label!=="Drop"))){
       prev.end=r.end;
     }else result.push(r);
@@ -236,9 +278,43 @@ function cluster(rows){
     });
   }
 }
+import {genres,soft as softGenre,stageCues,stageOptions,stageMotion,roleClip,recurringSwells,supportSolo,alignReturns,openingSwell,swellPeaks,backingLevels} from "./stage.js";
 export function direct(plan,cues,draft,take){
+  const o=stageOptions(s,$);
+  const active=$("method").value==="director"&&!s.silent;
+  const stage=active&&!$("myRotation").checked&&!$("favEffects").checked;
+  const calm=active&&softGenre(o.g);
   const mode=$("method").value,marks=mode==="quick"?[]:readCues(),step=draft.step;
   let gaps=rests(s.analysis.rms);
+  let opening;
+  if(active){
+    plan.stage=o;
+    cues=stageCues(plan,cues,o,$,s);
+    if(stage&&!s.master.musicSections&&!s.analysis.deep&&$("styleGrid").value==="0"&&
+        ["Electronic","Rock","Pop"].includes(o.g)&&cues.every(c=>c.start===c.part.start&&c.end===c.part.end)){
+      const impacts=impactFrames();
+      alignReturns(cues,impacts,s.analysis,step);
+      const swell=openingSwell(cues,impacts,s.analysis,step);
+      if(swell&&!marks.some(m=>m.start<=swell.peak)&&!gaps.some(([lo])=>lo<=swell.peak)){
+        opening=swell;
+        cues[0].end=cues[1].start=swell.onset;
+        cues[1].end=cues[2].start=swell.peak;
+        cues[2].swellLanding=true;
+      }
+      if(opening||cues.some(c=>c.arrival||c.breakHit)){
+        plan.stageSections=cues.map(({start,end,label})=>({start,end,label}));
+        plan.sectionPlan.rows=plan.sectionPlan.rows.map((r,i)=>({...r,start:cues[i].start,end:cues[i].end}));
+      }
+    }
+    plan.dynamics=Math.min(100,Math.round(plan.dynamics*(.57+o.response*.006)));
+  }
+  if(opening){
+    // Keep separate timing markers, but play a single uninterrupted look.
+    cues=[{...cues[0],end:opening.peak,opening},...cues.slice(2)];
+    const verse=cues[1];
+    if(o.response&&verse.part.accents!==false&&!marks.some(m=>m.start<verse.end))
+      verse.repeats=recurringSwells(s.analysis,opening.peak,verse.end,step);
+  }
   for(const m of marks.filter(m=>m.kind==="Count")){
     const until=m.start+90;
     gaps=gaps.flatMap(([a,b])=>b<=m.start||a>=until?[[a,b]]:
@@ -246,7 +322,44 @@ export function direct(plan,cues,draft,take){
   }
   const level=mode==="director"?Number($("freedom").value):1;
   const still=plan.style==="Christmas Eve"&&!$("myRotation").checked&&!$("favEffects").checked;
-  const rows=sustain(phrases(cues,step,take,still?[]:marks,gaps,level),plan.style,take,level,still);
+  const rms=s.analysis.rms;
+  const ref=stage&&rms?.length?rms.slice().sort((a,b)=>a-b)[Math.floor(rms.length*.90)]:0;
+  if(stage&&!still&&o.solo>20&&o.response&&$("parts").checked&&$("useSounds").checked&&
+     ["Electronic","Rock","Pop"].includes(o.g)){
+    for(const c of cues){
+      if(c.opening||c.label!=="Break"||c.part.style||c.part.accents===false||
+         marks.some(m=>m.start>=c.start&&m.start<c.end)||
+         gaps.some(([a,b])=>a<c.end&&b>c.start))continue;
+      const peaks=swellPeaks(s.analysis.bass,c.start,c.end,step);
+      if(peaks.length&&peaks.length<=64&&peaks[0]-c.start<step*10&&c.end-peaks.at(-1)<step*10)
+        c.swells=peaks;
+    }
+  }
+  // Follow the whole quiet passage into a confirmed drop, not just the
+  // last few seconds that crossed the automatic Build threshold.
+  if(stage&&!still&&!calm&&o.movement>0&&$("anticipate").checked&&$("styleGrid").value==="0"){
+    for(let i=0;i<cues.length;i++){
+      const c=cues[i];
+      if(!["Break","Build"].includes(c.label)||c.opening)continue;
+      const last=c.label==="Break"&&cues[i+1]?.label==="Build"?i+1:i;
+      const drop=cues[last+1];
+      if(!drop||!(drop.label==="Drop"||
+         (cues[last].label==="Build"&&drop.label==="Chorus")))continue;
+      const length=drop.start-c.start;
+      if(length<Math.max(320,step*16)||length>40*60||
+         cues.slice(i,last+2).some(q=>q.part.style||q.part.accents===false)||
+         marks.some(m=>m.start>=c.start&&m.start<=drop.start)||
+         gaps.some(([a,b])=>a<drop.start&&b>c.start)||
+         s.analysis.deep?.silences?.some(([a,b])=>a*40<drop.start&&b*40>c.start))continue;
+      c.riseTo=drop.start;
+      c.risePalette=drop.part.pick;
+      i=last;
+    }
+  }
+  const holdVerse=stage&&take===0&&!still&&$("styleGrid").value==="0";
+  const scale=stage?genres[o.g][0]*2**((50-o.pace)/50):1;
+  const rows=sustain(phrases(cues,step,take,still?[]:marks,gaps,level,scale,holdVerse),
+    calm?"Orchestral":plan.style,take,level,still);
   const creative=level>=2&&!$("myRotation").checked&&!$("favEffects").checked;
   const hits=s.analysis.hits;
   const trees=s.active.filter(m=>m.role.startsWith("Tree")).sort((a,b)=>a.points[0].X-b.points[0].X);
@@ -256,7 +369,24 @@ export function direct(plan,cues,draft,take){
   // Budget short note layers across the song, leaving room for regular
   // prop layers, sound cues, and slower, individually timed story effects.
   let accents=Math.min(level===3?240:136,Math.max(0,1200-rows.length*(4+Math.min(trees.length,8))));
-  if(mode==="director")cluster(rows);
+  if(mode==="director"){
+    cluster(rows);
+    if($("themes").checked && s.analysis.deep){
+      // Require a substantial overlap before reusing a musical theme.
+      const motifs=s.analysis.deep.motifs||[];
+      for(const row of rows){
+        if(row.rest||row.mark)continue;
+        let best=(row.end-row.start)*.6;
+        motifs.forEach((m,j)=>{
+          if(m.occurrences.length<2)return;
+          for(const [a,b] of m.occurrences){
+            const span=Math.min(row.end,b*40)-Math.max(row.start,a*40);
+            if(span>best){best=span;row.group=1000+j}
+          }
+        });
+      }
+    }
+  }
   const baseSpeed=[1,.65,1.25][take]*[.72,1,1,1.2][level],parts=$("parts").checked;
   const counts=new Map(),seen=new Map();
   const cap=Math.min(1000,Math.floor(50000/s.active.length));
@@ -265,17 +395,27 @@ export function direct(plan,cues,draft,take){
     themes:new Set(rows.map(r=>r.group).filter(Number.isInteger)).size,rests:gaps.length};
   plan.arrangement=[];
   if(still)return candlelit(plan,rows,marks,take,level,parts);
-  let lastReveal=-Infinity, revealNumber=0;
+  const motion=stageMotion(o.movement);
+  let lastSweep=-Infinity;
+  let lastReveal=-Infinity, revealNumber=0,leadNo=-1;
+  const lastPeak=rows.findLast(r=>!r.rest&&["Chorus","Drop","Crest"].includes(r.cue.label))?.cue.origin;
+  const returns=new Map();
+  const motifBank=new Map();
   let carry=null;
   const pulse=Math.round(step);
   for(const [i,r] of rows.entries()){
     const {start,end,cue}=r,style=cue.part.style||plan.style;
     const beat=lyrical.has(style)&&pulse<18?pulse*2:pulse;
-    const profile=profiles[style], speed=baseSpeed*(profile?.pace??1);
+    const profile=profiles[style], speed=baseSpeed*(profile?.pace??1)*(calm?.74:1);
     const christmas=style==="Modern Christmas",duration=end-start;
     const index=counts.get(cue.origin)||0;counts.set(cue.origin,index+1);
     const quiet=["Intro","Break"].includes(cue.label);
-    const peak=["Chorus","Drop"].includes(cue.label);
+    const peak=["Chorus","Drop","Crest"].includes(cue.label);
+    const scenic=stage&&!cue.part.style&&!r.mark;
+    const finale=peak&&cue.origin===lastPeak;
+    if(!index&&!r.rest)returns.set(cue.label,1+(returns.get(cue.label)||0));
+    const visit=returns.get(cue.label)||1;
+    if(!r.rest)leadNo++;
     const next=rows[i+1],prev=rows[i-1];
     const key=style+"/"+cue.label+"/"+(r.group??index);
     const repeat=$("themes").checked&&seen.has(key);
@@ -288,6 +428,12 @@ export function direct(plan,cues,draft,take){
       const sequence=quiet?profile.quiet:peak?profile.peak:rotation;
       effect=sequence[choice%sequence.length];
     }
+    const phraseKey=style+"/"+cue.label+"/"+index;
+    if(scenic&&calm)effect=[67,5,115,119,116,30][choice%6];
+    if(scenic&&peak&&$("themes").checked){
+      if(!motifBank.has(phraseKey))motifBank.set(phraseKey,effect);
+      else if(!index||index%2===0)effect=motifBank.get(phraseKey);
+    }
     seen.set(key,effect);
     const wordPalette={"Crystal bloom":"Royal gold",Aurora:"Polar lights","Globe flurry":"First snow",Snowman:"First snow",Hearth:"Solar flare",
       Heart:"Cherry frost","Bell swing":"Royal gold","Star topper":"Royal gold",
@@ -295,8 +441,8 @@ export function direct(plan,cues,draft,take){
     const pick=(christmas||lyrical.has(style)&&wordPalette[r.mark])&&$("paletteMode").value==="vary"&&!cue.part.color&&!$("myRotation").checked
       ? wordPalette[r.mark]||(["Aurora","Monochrome"].includes(cue.part.pick)?"First snow":cue.part.pick)||plan.palette
       :cue.part.pick||plan.palette;
-    const sustained=lyrical.has(style);
-    const fade=Math.min(sustained?18:level===0?30:quiet?23:12,Math.floor(duration/3));
+    const sustained=lyrical.has(style)||calm;
+    const fade=Math.min(sustained?18:scenic?7:level===0?30:quiet?23:12,Math.floor(duration/3));
     const empty=r.rest||r.mark==="Count"&&parts;
     const edit={effect,palette:pick,inherit:!cue.part.pick&&pick===plan.palette,speed:speed*(quiet?.65:1),reverse:repeat,
       fades:{rise:fade,fall:next?.rest||!next?fade:0,curve:"smooth",cross:!!prev&&!prev.rest&&!empty},
@@ -318,28 +464,146 @@ export function direct(plan,cues,draft,take){
       plan.clips.push({start:at,end:to,target,effect:id,lane,opacity,speed:rate,blend,reverse,pick,
         ...(sustained?{params:{"Light level":[[0,1.3],[1,1.3]]}}:{}),
         fades:{rise:Math.min(sustained?4:6,f),fall:sustained&&next&&!next.rest?Math.min(5,f):f,curve:"smooth"}});
+      if((landing||reveal)&&at===start)plan.clips.at(-1).fades.rise=0;
       if(carry && id===fx.indexOf(carry.kind) && blend==="Replace")
         carry.layers.set(target,plan.clips.at(-1));
     }
     if(r.mark)carry={kind:r.mark,layers:new Map(),until:start+Math.round(step*(step>25?4:8))};
     if(carry&&carry.until<=start)carry=null;
     const story=carry?.kind;
-    // Let the new scene emerge on the first strong downbeat after a lift.
-    const reveal=mode==="director"&&$("autoReveal").checked&&level>0&&!story&&!index&&prev&&
-      !lyrical.has(style)&&duration>=beat*2&&start-lastReveal>=40*24&&
-      (cue.label==="Drop"||(cue.label==="Chorus"&&["Build","Break"].includes(prev.cue.label)));
+    // Finish the reveal at the impact. Preserve a clean entrance after a rest.
+    const arrival=cue.arrival&&start===cue.start;
+    const landing=(cue.swellLanding&&start===cue.start)||arrival||(cue.breakHit&&start===cue.start)||prev?.rest||(!index&&(cue.label==="Drop"||cue.label==="Chorus"&&prev?.cue.label==="Build"));
+    if(stage&&!cue.part.style&&story&&effect>=50&&effect<=57){
+      effect=edit.effect=67;
+      edit.params["Still wash"]=[[0,1]];
+    }
+    if(scenic&&!story){
+      if(quiet&&parts&&o.solo>20){
+        effect=edit.effect=67;
+        edit.reverse=false;
+        edit.speed=1;
+        edit.params["Still wash"]=[[0,1]];
+        edit.params["Drift"]=[[0,o.movement/100]];
+      }else if(r.verse||cue.repeats?.length){
+        // A continuous texture behind the performers, with no midpoint reset.
+        effect=edit.effect=o.movement===0?67:christmas?1:calm?5:67;
+        if(!o.movement)edit.params["Still wash"]=[[0,1]];
+        edit.speed=Math.max(.1,speed*(.18+.004*o.movement));
+      }else effect=motion({edit,start,end,peak,quiet,build:cue.label==="Build",turn:leadNo});
+      const opening=quiet||(!peak&&cue.label!=="Build");
+      const floor=opening&&parts?1-o.space*.008:1;
+      const grow=finale?.73+o.finale*.006:peak?Math.min(1.12,.94+.05*visit):1;
+      edit.params["Light level"]=edit.params["Light level"].map(([x,v])=>[x,Math.min(1.88,v*floor*grow*(calm?1.09:1.46))]);
+    }
+    if(scenic&&!story&&quiet&&parts&&o.solo>20)
+      edit.params["Light level"]=backingLevels(rms,ref,start,end,o.space);
+    if(cue.opening){
+      const t=opening.onset/opening.peak;
+      edit.params["Light level"]=[[0,.38],[t,.46],[1,.98]];
+    }
+    if(landing){edit.fades.rise=0;edit.fades.cross=false}
+    const reserve=!arrival&&cue.label!=="Drop"&&rows.slice(i+1).some(later=>
+      later.start-start<40*(44-o.shapes*.36)&&(later.cue.label==="Drop"||later.cue.arrival));
+    const reveal=!reserve&&start>=8*40&&o.shapes>0&&!calm&&mode==="director"&&$("autoReveal").checked&&level>0&&!story&&!index&&prev&&!prev.rest&&!prev.mark&&prev.end-prev.start>=beat&&!r.rest&&
+      !(s.analysis.deep?.silences||[]).some(([a,b])=>a*40<start&&b*40>Math.max(prev.start,start-4*beat))&&
+      !lyrical.has(style)&&duration>=beat*1.75&&start-lastReveal>=40*((arrival||cue.label==="Drop")?Math.max(8,26-o.shapes*.19):44-o.shapes*.36)&&
+      (arrival||cue.label==="Drop"||(cue.label==="Chorus"&&(o.shapes>=50||["Build","Break"].includes(prev.cue.label)))||
+       (o.shapes>=60&&cue.label==="Build"&&prev.cue.label!=="Build")||
+       (o.shapes>=78&&prev.cue.label==="Chorus"&&cue.label==="Break"));
     if(reveal){
       const shapes=christmas?[122,124,125]:[121,123,124,125,122];
-      const id=shapes[(revealNumber++ + take)%shapes.length];
-      layer("All",id,14,100,start,Math.min(end,start+beat*4),"Screen",1);
+      const picked=$("cgShape").value;
+      const diamond=picked==="diamond"||(!picked&&revealNumber%6===5);
+      const id=diamond?121:Number(picked)||shapes[(revealNumber+take)%shapes.length];
+      const inward=o.direction==="In"||(o.direction==="Alternate"&&revealNumber%2===1);
+      revealNumber++;
+      const previousBar=s.masterShow.phase ? s.analysis.deep?.downbeats?.findLast(t=>t*40<start-2) : null;
+      const from=Math.max(prev.start,previousBar!=null &&
+        start-previousBar*40>=beat*2 && start-previousBar*40<=beat*6
+        ? Math.round(previousBar*40) : start-4*beat);
+      // The rotating mask opens over the incoming palette before the downbeat.
+      const sweep=plan.clips.findLastIndex(c=>c.lane===9&&c.target==="All"&&c.effect===55&&c.end===start);
+      if(sweep>=0)plan.clips.splice(sweep,1);
+      layer("All",effect,15,100,from,start,"Replace",edit.speed);
+      if(edit.params["Still wash"])plan.clips.at(-1).params={"Still wash":[[0,1]]};
+      plan.clips.at(-1).fades={rise:0,fall:0,curve:"smooth"};
+      layer("All",id,16,100,from,start,"Screen",1);
       const clip=plan.clips.at(-1);
-      delete clip.fades;
-      clip.params={Turns:[[0,id===122?.4:.8]],Aspect:[[0,1.65]]};
+      clip.fades={rise:0,fall:0,curve:"smooth"};
+      clip.params={Turns:[[0,diamond?0:o.detail*(id===122?.006:.012)]],Aspect:[[0,1.65]],
+        Tilt:[[0,diamond?45:0]],Inward:[[0,+inward]],Echo:[[0,o.detail/100]]};
+      edit.fades.rise=0;edit.fades.cross=false;
       lastReveal=start;
     }else if(r.mark==="Explosion"||(level>0&&!index&&cue.label==="Drop"))
       layer("All",10,8,98,start,Math.min(end,start+beat*3));
-    if(level>0&&$("anticipate").checked&&next&&["Build","Drop"].includes(next.cue.label)&&next.cue.origin!==cue.origin)
-      layer("All",55,9,74,Math.max(start,end-3*beat),end);
+    if(cue.riseTo&&start===cue.start&&!story&&plan.clips.length<1180){
+      layer("All",52,17,88,start,cue.riseTo,"Screen",1);
+      const rise=plan.clips.at(-1);
+      rise.pick=cue.risePalette||pick;
+      rise.fades={rise:0,fall:0,curve:"smooth"};
+      rise.params={"Rising fill":[[0,1]],"Single pass":[[0,1]],
+        "Light level":[[0,.12],[.45,.64],[.85,1.14],[1,1.48]]};
+    }
+    if(!cue.riseTo&&!calm&&level>0&&!r.rest&&!story&&!(next?.cue.label==="Build"&&rows[i+2]?.cue.arrival)&&(!stage||o.movement>=20&&end-lastSweep>40*(40-o.movement*.3))&&$("anticipate").checked&&next&&next.cue.label==="Build"&&next.cue.origin!==cue.origin){
+      layer("All",55,9,74,Math.max(start,end-2*beat),end);
+      lastSweep=end;
+    }
+
+    if(scenic&&!story&&parts&&plan.clips.length+16<1190){
+      const prior=plan.clips.length;
+      const opts={...o,room:Math.max(0,1180-prior),response:s.analysis.deep&&$("bandActive").checked?0:o.response};
+      const swells=cue.swells?.filter(f=>f>=start&&f<end);
+      const repeats=cue.repeats?.filter(f=>f>start&&f<end);
+      if(repeats?.length&&o.solo>20&&plan.clips.length+repeats.length*6<1170){
+        const cast=trees.length?trees:s.active;
+        const boundaries=[start,...repeats,end];
+        for(let j=0;j<boundaries.length-1;j++){
+          const m=cast[(j+take)%cast.length];
+          const from=boundaries[j],to=boundaries[j+1];
+          layer("@"+m.name,genres[o.g][1][(take+j)%genres[o.g][1].length],2,100,
+            from,to,"Replace",speed*(.5+.006*o.movement),!!(j%2));
+          plan.clips.at(-1).fades={rise:0,fall:0,curve:"smooth"};
+        }
+      }else if(swells?.length&&plan.clips.length+swells.length<1180){
+        const cast=trees.length?[...trees,...s.active.filter(m=>m.role==="Matrix").slice(0,1)]:s.active;
+        for(const [j,f] of swells.entries()){
+          const m=cast[(j+take)%cast.length];
+          const from=Math.max(start,f-Math.round(1.65*beat));
+          const to=Math.min(end,f+Math.round(1.2*beat),swells[j+1]===undefined?end:swells[j+1]-Math.round(1.65*beat));
+          layer("@"+m.name,m.role==="Matrix"?63:16,2+j%2,100,from,to,"Screen",.6+o.movement*.007,true);
+          const c=plan.clips.at(-1);
+          c.fades={rise:f-from,fall:to-f-1,curve:"smooth"};
+        }
+      }else roleClip({s,o:opts,row:r,trees,take,index,peak,quiet,beat,layer,speed,leadNo,landing});
+      if((quiet||repeats?.length)&&o.solo>20&&s.active.length>=6){
+        const leads=plan.clips.slice(prior).filter(c=>c.lane===2||c.lane===3);
+        for(const [j,lead] of leads.entries()){
+          const primary=s.active.find(m=>"@"+m.name===lead.target);
+          if(!primary||plan.clips.length+5>=1180)continue;
+          for(const [k,partner] of supportSolo(s.active,primary,leadNo+j,o.space).entries()){
+            const m=partner.model;
+            layer("@"+m.name,m.role==="Matrix"?61:m.role.startsWith("Tree")?80:67,
+              4+k,partner.opacity,lead.start,lead.end,"Screen",Math.max(.1,lead.speed*.65),!!(k%2));
+            const companion=plan.clips.at(-1);
+            companion.fades={...lead.fades};
+          }
+        }
+      }
+      for(const c of plan.clips.slice(prior)){
+        if(c.lane===13)c.fades.rise=0;
+        const brightness=calm?1.42:1.75;
+        c.params={"Light level":[[0,brightness],[1,brightness]]};
+        if(cue.opening&&c.start===start&&c.end===end){
+          c.fades.fall=0;
+          c.params["Light level"]=[[0,.96],[opening.onset/end,1.05],[1,brightness]];
+        }
+      }
+      if(!calm&&finale&&!index&&o.finale>48&&o.movement>15&&level>0&&!reveal&&cue.label!=="Drop"){
+        layer("All",o.finale>=67?104:10,14,Math.round(32+.64*o.finale),start,Math.min(end,start+beat*2));
+      }
+      continue;
+    }
     if(level===0&&!story){
       if(parts&&peak&&!index)layer("Trees",effect,2,64,start,end,"Screen",speed,true);
       continue;
@@ -350,7 +614,7 @@ export function direct(plan,cues,draft,take){
       layer("All",id,13,84,start,Math.min(end,start+beat*5),"Screen",1.45,repeat);
     }
     if(!parts || (effect>=103 && effect<=112 && !story))continue;
-    if(creative&&!story&&voices.length&&hits&&accents>0){
+    if(creative&&!story&&!(s.analysis.deep&&$("bandActive").checked)&&voices.length&&hits&&accents>0){
       const opening=i===firstLive&&!peak&&cue.label!=="Build";
       const feature=opening||quiet||(!peak&&cue.label!=="Build"&&i%(level===3?2:3)===0);
       const roll=level===3&&cue.label==="Build";
@@ -402,7 +666,7 @@ export function direct(plan,cues,draft,take){
       const soloist=i%Math.max(1,trees.length);
       trees.forEach((tree,k)=>{
         const rank=repeat?trees.length-1-k:k;
-        const offset=story==="Count"?Math.round(Math.min(duration,step*2)*k/trees.length):Math.round(Math.min(duration*.18,step*.55)*rank/Math.max(1,trees.length-1));
+        const offset=landing?0:story==="Count"?Math.round(Math.min(duration,step*2)*k/trees.length):Math.round(Math.min(duration*.18,step*.55)*rank/Math.max(1,trees.length-1));
         const target="@"+tree.name;
         if(solo&&k!==soloist)return;
         // The lead tree answers the outer pair. Rotate the lead on returns.
@@ -423,7 +687,7 @@ export function direct(plan,cues,draft,take){
     if((peak||story==="Peppermint twist")&&index%2===0&&!(creative&&level===3&&peak&&!story))
       layer("Outline",repeat?51:50,13,72,start,Math.min(end,start+4*beat));
   }
-  soundLayers(plan);
+  soundLayers(plan,opening);
   return plan;
 }
 
@@ -480,7 +744,7 @@ function candlelit(plan,rows,marks,take,level,parts){
       continue;
     }
     const prior=plan.clips.at(-1);
-    if(prior&&prior.target===treeTarget&&prior.end===start&&prior.effect===look&&prior.pick===pick){
+    if(!part.strength&&prior&&prior.target===treeTarget&&prior.end===start&&prior.effect===look&&prior.pick===pick){
       prior.end=end;
     }else add(treeTarget,look,start,end,2,pick,98,"Replace",speed);
   }
@@ -501,3 +765,147 @@ function candlelit(plan,rows,marks,take,level,parts){
   soundLayers(plan);
   return plan;
 }
+
+// Musical events become ordinary editable clips, including in Exact exports.
+const instruments = [
+  ["kick","Kick","Trees",52],["snare","Snare","Outline",48],
+  ["bass","Bass","Matrix",62],["melody","Melody","Solo",117],
+  ["vocals","Vocal phrases","Props",43],["hats","Hi-hats","Off",1]
+];
+export function openBand(){
+  $("band").hidden=!s.analysis?.deep;
+  if($("band").hidden)return;
+  const saved=s.master.sectionPlan?.instruments;
+  if(saved){
+    $("bandActive").checked=saved.enabled!==false;
+    $("bandDensity").value=["0","1","2"].includes(saved.density)?saved.density:"1";
+  }
+  const targets=["Off","Solo","Trees","Matrix","Outline","Props","All",
+    ...s.active.map(m=>"@"+m.name)];
+  for(const [key,name,preferred] of instruments){
+    const id="band-"+key;
+    const control=$(id) || document.createElement("select");
+    const previous=saved?.targets?.[key]??control.value;
+    control.id=id;
+    control.style.cssText="display:block;width:100%;min-width:0;max-width:100%";
+    if(!control.parentNode){
+      const label=document.createElement("label");
+      label.style.cssText="display:block;min-width:0";
+      label.append(name,control);$("bandTargets").append(label);
+    }
+    const choices=targets.filter(t=>t==="Off"||t==="Solo"&&s.active.some(m=>matches(m,"Trees"))||
+      s.active.some(m=>matches(m,t)));
+    control.replaceChildren(...choices.map(t=>new Option(t==="Solo"?"Pass between trees":t.startsWith("@")?t.slice(1):t,t)));
+    control.value=choices.includes(previous)?previous:choices.includes(preferred)?preferred:"Off";
+  }
+}
+
+export function alignCut(aim,lo,hi,step){
+  const bars=s.masterShow?.phase && s.analysis.deep?.downbeats;
+  if(!bars?.length)return Math.round(aim);
+  let closest=Math.round(aim),distance=step*2.35;
+  for(const time of bars){
+    const f=Math.round(time*40);
+    if(f>hi)break;
+    if(f>=lo&&Math.abs(f-aim)<distance){distance=Math.abs(f-aim);closest=f}
+  }
+  return closest;
+}
+
+export function scoreInstruments(plan,take){
+  const d=s.analysis.deep;
+  if(d)plan.sectionPlan.instruments={
+    enabled:$("bandActive").checked,density:$("bandDensity").value,
+    targets:Object.fromEntries(instruments.map(([key])=>[key,$("band-"+key)?.value||"Off"]))
+  };
+  if(!d||!$("parts").checked||!$("bandActive").checked||$("myRotation").checked||
+      $("favEffects").checked||!plan.arrangement.length)return plan;
+  const density=Number($("bandDensity").value);
+  const trees=s.active.filter(m=>matches(m,"Trees")).sort((a,b)=>a.points[0].X-b.points[0].X);
+  const beat=2400/plan.bpm;
+  const rows=plan.arrangement;
+  const protect=(plan.directed?.sounds?.enabled?plan.directed.sounds.events||[]:[])
+    .filter(e=>!e.off && !["Rise","Impact"].includes(e.kind)).map(e=>[e.start,e.end]);
+  for(const [a,b] of d.silences||[])protect.push([Math.round(a*40),Math.round(b*40)]);
+  for(const c of plan.clips){
+    if((c.effect>=92&&c.effect<=102)||(c.effect>=121&&c.effect<=126))
+      protect.push([c.start,c.end]);
+  }
+  const candidates=[];
+  for(const [i,[key,,,id]] of instruments.entries()){
+    const route=$("band-"+key)?.value||"Off";
+    if(route==="Off"||route==="Solo"&&!trees.length||!route)continue;
+    const notes=key==="melody", vocal=key==="vocals";
+    const events=notes?(d.notes?.melody||[]).map(n=>[n.start,Math.min(1,.4+n.end-n.start),n.midi]):
+      vocal?(d.vocals||[]).map(([a,b])=>[a,Math.min(1,(b-a)/1.1)]):d.events?.[key]||[];
+    let last=-Infinity,ordinal=0,index=0,section=0;
+    for(const [t,power,pitch] of events){
+      const start=Math.round(t*40);
+      while(index<rows.length && rows[index].end<=start)index++;
+      const r=rows[index];
+      if(!r||r.empty)continue;
+      const cues=s.masterShow.sections;
+      while(section<cues.length-1&&cues[section].end<=start)section++;
+      const q=cues[section];
+      const soft=lyrical.has(r.look||plan.style)||softGenre(plan.stage?.g);
+      const peak=["Drop","Chorus","Build"].includes(q?.label);
+      const sparse=soft||!peak;
+      const space=(vocal?(soft?6:4):notes?(soft?4:.95):key==="bass"?2:key==="kick"?.9:1.45)*
+        [1.85,1,.58][density]*[1,1.24,.9][take];
+      if(start-last<beat*space || power<(notes||vocal?.56:sparse?.78:.57)-density*.055)continue;
+      if(soft && !notes && !vocal && power<.9)continue;
+      if(key==="bass"&&d.curves.energy.bass?.[start]<12)continue;
+      if(protect.some(([a,b])=>start>=a&&start<b))continue;
+      let end=Math.min(r.end,start+Math.round(beat*(vocal?2:notes?1.2:key==="bass"?.88:.58)));
+      for(const [a] of protect)if(a>start)end=Math.min(end,a);
+      if(end-start<4)continue;
+      const target=route==="Solo"?"@"+trees[modulo((pitch??ordinal)+take,trees.length)].name:route;
+      // Keep one accent vocabulary for a phrase and vary it on returns.
+      const kickFx=[18,80,25,16][(section+take)%4];
+      const effect=soft ? (notes?117:vocal?116:119)
+        : notes ? [80,18,16][modulo((pitch??ordinal)+take,3)]
+        : key==="kick" ? kickFx : id;
+      const opacity=Math.round((soft?54:sparse?68:94)*power);
+      const clip={target,effect,start,end,lane:21+i,pick:r.edit.palette||plan.palette,
+        opacity,blend:"Screen",speed:soft?.7:1.25,reverse:ordinal%2===1,
+        fades:{rise:soft?Math.min(5,Math.floor((end-start)/4)):0,fall:Math.floor((end-start)*.65),curve:"smooth"}};
+      candidates.push({clip,priority:power+(genres[plan.stage?.g]?.[2].slice(0,2).includes(key)?.34:0)+(notes?.24:0)+(peak&&key==="kick"?.18:0)});
+      last=start;ordinal++;
+    }
+  }
+  // Spread the clip budget over the entire track, including the finale.
+  const limit=Math.min(1500-plan.clips.length,Math.round([110,235,420][density]*(plan.stage?.response??70)/70));
+  if(limit<=0)return plan;
+  const windows=new Map();
+  for(const item of candidates){
+    const k=Math.floor(item.clip.start/(beat*4));
+    if(!windows.has(k))windows.set(k,[]);
+    windows.get(k).push(item);
+  }
+  const chosen=[];
+  for(const group of windows.values()){
+    group.sort((a,b)=>b.priority-a.priority);
+    const seen=new Set();
+    for(const item of group){
+      if(seen.has(item.clip.lane))item.priority-=.14;
+      seen.add(item.clip.lane);
+    }
+    group.sort((a,b)=>b.priority-a.priority);
+    group.slice(0,[2,5,9][density]).forEach((x,i)=>chosen.push({...x,rank:i}));
+  }
+  chosen.sort((a,b)=>a.rank-b.rank||b.priority-a.priority);
+  const clips=chosen.slice(0,limit).map(x=>x.clip).sort((a,b)=>a.start-b.start);
+  const prior=new Map();
+  for(const c of clips){
+    const last=prior.get(c.lane);
+    if(last&&last.end>c.start){
+      last.end=c.start;
+      last.fades.fall=Math.floor((last.end-last.start)*.65);
+      last.fades.rise=Math.min(last.fades.rise,Math.floor((last.end-last.start)/4));
+    }
+    prior.set(c.lane,c);
+    plan.clips.push(c);
+  }
+  return plan;
+}
+function modulo(x,n){return ((x%n)+n)%n}

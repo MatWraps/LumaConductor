@@ -1,0 +1,163 @@
+/* Deep analysis, Show Rules, Settings and update prompt. */
+#deepLanes {
+  display: block;
+  width: 100%;
+  height: 13px;
+  margin: 2px 0 0;
+  cursor: pointer;
+}
+#deepLanes[hidden] {
+  display: none;
+}
+.deepGroup .deepStatus,
+.ruleNote {
+  margin: 6px 0;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.deepGroup progress {
+  width: 100%;
+  height: 6px;
+}
+#deepSummary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 8px 0;
+  font-size: 12px;
+}
+#deepSummary dt {
+  color: var(--sub);
+}
+#deepSummary dd {
+  margin: 0;
+}
+.deepChecks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+.deepExportLabel {
+  display: block;
+  margin-top: 8px;
+}
+.deepExportList summary,
+#deepLanesBox summary {
+  cursor: pointer;
+  color: var(--sub);
+  font-size: 12px;
+}
+.wideDialog {
+  width: min(720px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.wideDialog fieldset {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 10px 0;
+  padding: 8px 12px 10px;
+}
+.wideDialog legend {
+  color: var(--violet);
+  padding: 0 4px;
+}
+.wideDialog label {
+  display: block;
+  margin: 6px 0;
+}
+.wideDialog label.slider {
+  display: grid;
+  grid-template-columns: 220px 1fr 110px;
+  align-items: center;
+  gap: 8px;
+}
+.wideDialog .row label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0;
+}
+.scrollChips {
+  max-height: 150px;
+  overflow: auto;
+}
+.ruleChip {
+  border-radius: 99px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.ruleChip[aria-pressed="true"] {
+  background: var(--mint);
+  color: #0a0b11;
+  border-color: var(--mint);
+}
+#ruleBlocked .ruleChip[aria-pressed="true"] {
+  background: #ff5f7e;
+  border-color: #ff5f7e;
+}
+.muted {
+  color: var(--sub);
+}
+.packFacts {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 5px 12px;
+}
+.packFacts dt {
+  color: var(--sub);
+}
+.packFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#ruleFind {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.locationRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 10px 0;
+}
+.locationRow label {
+  margin: 0;
+}
+.locationRow label small {
+  display: block;
+  color: var(--sub);
+}
+.locationRow input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: Consolas, monospace;
+}
+.updateNotes {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: 12px/1.45 "Segoe UI", system-ui, sans-serif;
+  background: #0003;
+  border-radius: 8px;
+  padding: 10px;
+}
+#updateDialog {
+  width: min(560px, 92vw);
+}
+.rulesGroup select {
+  width: 100%;
+}

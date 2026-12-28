@@ -1,4 +1,11 @@
 export const profiles = {
+  "Main Stage": {
+    preset:["Lagoon",88,4,[0,18,67,25,54,89,84,19]],
+    colors:["Deep space","Lagoon","Polar lights","Blacklight","Solar flare","Supernova"],
+    description:"Give the melody a soloist, let other props answer and bring the house together for big arrivals.",
+    pace:1, quiet:[67,5,18], peak:[84,89,54,0], trees:[16,18,25,79,76,19],
+    hits:[18,54,80], panels:[61,58], props:[47,48], bursts:[104,108,110]
+  },
   "Christmas Eve": {
     preset:["Royal gold",62,8,[120,113,115,114]],
     colors:["Royal gold","Holly","First snow","Cranberry gold","Candy cane","Cherry frost"],
@@ -50,7 +57,7 @@ export const profiles = {
 };
 // Keep stored keys stable across projects, style libraries and individual scene overrides.
 export const holiday = ["Christmas Eve","Classic","Modern Christmas","Candy Cane Swing","Christmas Rock","Midnight Snow","Snow Globe","Winter","Glacier"];
-export const club = ["Disco","Trance Circuit","Signal Break","Rave","Laser show","Synthwave","Afterburn"];
+export const club = ["Main Stage","Disco","Trance Circuit","Signal Break","Rave","Laser show","Synthwave","Afterburn"];
 export const categories = {
   Christmas: holiday,
   "Pop & Rock": ["Pop","Rock","Studio"],

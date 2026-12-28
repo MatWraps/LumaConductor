@@ -1,18 +1,34 @@
-# LumaConductor 3.0.0
+# LumaConductor 4
 
-Build a light show for xLights from music or a silent animation. **Luma AI** lets you describe an edit, see it on your layout, compare it with the original and decide what to keep.
+Turn a song or silent animation into an editable xLights show. Import your layout, generate three takes and tune the timing, colors and movement on your own computer.
 
-![LumaConductor 3 with the AI tab and a generated Deep Space show](preview.png)
+[What’s new in 4.0.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
 
-## Downloads
+![LumaConductor 4 running the included demo with the AI sidebar and timeline](preview.png)
+
+## Download 4.0.0
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v3.0.0/LumaConductor-3.0.0-Setup.exe) | Includes Python, unsigned installer |
-| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v3.0.0/LumaConductor-3.0.0-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
-| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v3.0.0/LumaConductor-3.0.0-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
+| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.0/LumaConductor-4.0.0-Setup.exe) | Includes Python, unsigned installer |
+| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.0/LumaConductor-4.0.0-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
+| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.0/LumaConductor-4.0.0-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
 
-[Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-3.0.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-3.0.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
+[Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-4.0.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
+
+## Start with the music
+
+Choose **Auto Generate → Main Stage**. Let Auto suggest a genre, choose an occasion for colors and compare three versions. Try the included demo before importing your display.
+
+![Simple Auto Generate with the Main Stage profile](docs/Auto-Generate.png)
+
+**Advanced → AI Director** gives you separate controls for how often the effects change and how much they move. Use **My sequencing styles** to measure a reference XSQ or FSEQ. [Follow the Auto Generate walkthrough](docs/Auto-Generate-4.md).
+
+![AI Director choreography controls and Sparkle ending](docs/AI-Director.png)
+
+**Show rules** apply across the display. Feature selected props, control quiet sections and drops, limit white and block effects. Start with Balanced or save a custom rule set.
+
+![Show Rules editor with the Balanced preset](docs/Show-Rules.png)
 
 ## Meet Luma AI
 
@@ -22,14 +38,6 @@ Try **Make the trees a spinning galaxy** with the included demo. Open **AI → O
 
 **Three ways to edit.** Free uses offline command matching. Local AI uses a downloaded Ollama model. Cloud AI uses your own OpenAI API key and may incur charges. Cloud requests include your prompt and show metadata. Audio and layout files stay on your computer. [Setup and privacy details](docs/How-To.md#which-mode-should-i-choose)
 
-### Start with a complete show
-
-1. Keep Demo neighborhood and Neon Drift. The timeline starts blank.
-2. Choose **AI → AI Director → Stage & Cinema → Deep Space**. Try **Expressive** and generate three versions.
-3. Press Space to play, then compare A, B and C. AI Director uses offline music analysis. You can review sound cues, enter timed lyrics and choose whether to use whole-house shape reveals.
-
-![AI Director with creative freedom, section styles and shape transitions](docs/AI-Director.png)
-
 ### Fine-tune individual props
 
 Switch between Beginner and Advanced, or hide the sidebar. Choose **All props → Highlight**, drag across effects and choose a palette. The amber count shows which props share an effect.
@@ -37,6 +45,10 @@ Switch between Beginner and Advanced, or hide the sidebar. Choose **All props �
 ![Advanced workspace with individual prop rows and the AI sidebar](docs/Prop-Timeline.png)
 
 [Walk through the new workflows](docs/How-To.md) · [Share feedback or report an issue](https://github.com/MatWraps/LumaConductor/issues/new)
+
+## Optional Deep Analysis
+
+Use **Music → Deep analysis** for local instrument separation, beat and section estimates, timed words and additional xLights timing tracks. The optional Analysis Pack downloads extra tools and models. Check the detected cues by ear. [Install and review the analysis](docs/Deep-Analysis.md) · [Route instrument accents](Instrument%20Accents%20Guide.md)
 
 ## What you can make
 

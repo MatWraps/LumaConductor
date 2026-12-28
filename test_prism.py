@@ -7,6 +7,19 @@ import xml.etree.ElementTree as ET
 from prism import Project
 
 
+class WindowlessTest(unittest.TestCase):
+    def test_tab_lifetime(self):
+        from prism import LocalServer, Handler
+        with LocalServer(("127.0.0.1", 0), Handler) as server:
+            start = server.last_seen
+            self.assertFalse(server.idle(start + 30))
+            server.tabs[b"other"] = start
+            self.assertFalse(server.idle(start + 120))
+            self.assertTrue(server.idle(start + 3601))
+            server.tabs.clear()
+            self.assertTrue(server.idle(start + 120))
+
+
 class ExportTest(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()

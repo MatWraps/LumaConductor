@@ -1,6 +1,7 @@
 import {session as s} from "./session.js";
 import {$,post,stop} from "./app.js";
 import {audition,stopSample} from "./sound-cues.js";
+import {deepWords} from "./deep-core.js";
 
 const themes=[
   ["Star topper",/^(treetops?|stars?|glisten|sparkle|twinkle|starlight)$/],
@@ -66,11 +67,19 @@ function draw(){
 export function openScan(){
   if(track===s.track)return;
   track=s.track;rows=[];draw();
-  $("wordStatus").textContent="Optional local Whisper setup · See User guide";
+  $("wordStatus").textContent=s.analysis?.deep?.lyrics?.words?.length
+    ?"Words with timing are ready from Deep analysis · Find lyric cues"
+    :"Optional local Whisper setup · See User guide";
 }
 export function setupScan(){
   $("scanWords").onclick=async()=>{
     if(running||track!==s.track)return;
+    const known=s.analysis?.deep?.lyrics?.words;
+    if(known?.length){
+      // Deep analysis already transcribed the separated vocals with word timing.
+      rows=suggest(deepWords(s.analysis.deep));draw();status();$("wordReview").open=!!rows.length;
+      return;
+    }
     const clip=track;
     running=true;stop();stopSample();
     $("scanWords").disabled=true;

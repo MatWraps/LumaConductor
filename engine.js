@@ -657,7 +657,7 @@ function renderLayer(
   const place = Array.isArray(relay) ? relay.indexOf(m.name) : -1;
   const rank = place < 0 ? m.rank || 0 : place;
   const count = Math.max(1, m.count || 1);
-  const beat = ((frame - offset) / step) * (scene.speed || 1) * direction,
+  const beat = (show.phase?.[frame] ?? ((frame - offset) / step)) * (scene.speed || 1) * direction,
     t = (frame / 40) * (scene.speed || 1) * direction;
   const elapsed =
     Number.isInteger(scene.elapsed) &&
@@ -666,10 +666,22 @@ function renderLayer(
       ? scene.elapsed
       : 0;
   const local =
-    ((frame - scene.start + elapsed) / step) * (scene.speed || 1) * direction;
+    (show.phase && scene.start>=elapsed
+      ? show.phase[frame]-show.phase[scene.start-elapsed]
+      : (frame-scene.start+elapsed)/step) * (scene.speed || 1) * direction;
   const C = scene.colors;
+  const pixel = [0, 0, 0];
+  let tint = [1, 1, 1];
+  if (show.rules?.white) {
+    // The most saturated swatch, scaled so its brightest channel is 1.
+    let best = -1;
+    for (let j = 0; j < 4; j++) {
+      const hi = Math.max(...C[j]), lo = Math.min(...C[j]), sat = hi ? (hi - lo) / hi : 0;
+      if (sat > best) { best = sat; tint = C[j].map((v) => (hi ? v / hi : 1)); }
+    }
+  }
   const energy = env[Math.floor(frame * 2.5)] || 0;
-  const pulse = (1 - fract(beat)) ** 4,
+  const pulse = opts["Still wash"] || opts["Single pass"] ? 0 : (1 - fract(beat)) ** 4,
     power = cfg.intensity / 100;
   const age = frame - scene.start,
     left = scene.end - 1 - frame;
@@ -687,16 +699,22 @@ function renderLayer(
   const drive =
     (1 + depth * ((show.drive?.[frame] ?? 1) - 1)) *
     hitBoost(show.hits, scene.hitMix ?? cfg.hitMix, frame);
+  // Show Rules: overall level for this prop at this frame, and how much white is allowed.
+  const rules = show.rules,
+    ruleGain = rules ? rules.gain[frame] * rules.weight(m) : 1,
+    whiteCap = rules?.white ? rules.white[frame] : 1;
   const gentle=scene.effect>=113&&scene.effect<=126;
   const opening=isReveal(scene.effect);
   // Rotation follows speed, but the opening always finishes at the clip end.
   const progress=clamp((age+elapsed)/Math.max(1,scene.end-scene.start+elapsed-1));
-  const spin=TAU*(opts.Turns??(scene.effect===126?0:.95))*progress*(scene.speed||1)*direction;
+  const spin=(opts.Tilt||0)*TAU/360+TAU*(opts.Turns??(scene.effect===126?0:.95))*progress*(scene.speed||1)*direction;
   const cs=Math.cos(spin),sn=Math.sin(spin);
   const ox=opts["Origin X"]??.5,oy=opts["Origin Y"]??.5,aspect=opts.Aspect??1;
   const extent=opening?Math.hypot(Math.max(ox,1-ox)*aspect,Math.max(oy,1-oy)):1;
-  const size=extent*(.26*progress+.99*progress**2.3);
+  const inward=opts.Inward===1;
+  const size=extent*(inward?1.22*(1-progress)-.15*progress:.26*progress+.99*progress**2.3);
   const gain =
+    ruleGain *
     power *
     Math.max(transition, Math.min(1, hit * 1.45)) *
     drive *
@@ -721,13 +739,13 @@ function renderLayer(
       const rx=dx*cs-dy*sn, ry=dx*sn+dy*cs;
       const dist=revealDistance(scene.effect,rx,ry,opts.Points);
       const width=extent*(opts.Width??.033);
-      const gap=size-dist;
+      const gap=inward?dist-size:size-dist;
       const rim=Math.exp(-((gap/width)**2));
-      const echo=Math.exp(-(((size*.68-dist)/width)**2))*clamp((progress-.18)*5);
+      const echo=Math.exp(-((((inward?size*1.32:size*.68)-dist)/width)**2))*clamp((progress-.18)*5);
       reveal=clamp(gap/(width*1.3));
       const light=clamp(progress*14);
       k=.59*X+.32*Y+.48*progress;
-      lum=light*(.73*rim+.45*echo+(overlay?0:reveal*(.64+.3*sin(TAU*(k+t*.13)) )));
+      lum=light*(.73*rim+(opts.Echo??.45)*echo+(overlay?0:reveal*(.64+.3*sin(TAU*(k+t*.13)) )));
       white=light*.99*rim;
       if(scene.effect===124){
         const angle=Math.atan2(rx,ry);
@@ -846,7 +864,16 @@ function renderLayer(
           const x = target ? (u + 1) * 0.5 : X,
             y = target ? v : Y;
           const id = scene.effect;
-          const progress = fract(local * 0.5);
+          if(id===52&&opts["Rising fill"]){
+            // World-space elevation keeps one front across the entire yard.
+            const d=progress*1.12-.06-Y;
+            const rim=clamp(1-abs(d)/.075);
+            k=.14+.42*Y+.16*X;
+            lum=.56*clamp((d+.06)/.12)+.62*rim;
+            white=.16*rim;
+            break;
+          }
+          const pass = opts["Single pass"] ? (direction<0?1-progress:progress) : fract(local * 0.5);
           const z =
             id === 50
               ? x
@@ -864,7 +891,7 @@ function renderLayer(
                           ? 0.58 * x + 0.42 * y
                           : x;
           const d =
-            (id === 57 ? 1 - abs(2 * progress - 1) : progress) *
+            (id === 57 && !opts["Single pass"] ? 1 - abs(2 * pass - 1) : pass) *
               (opts.Travel ?? 1.34) -
             0.12 -
             (theta0
@@ -872,7 +899,7 @@ function renderLayer(
                 (z - 0.5) * Math.cos(theta0) +
                 (y - 0.5) * Math.sin(theta0)
               : z);
-          k = 0.26 * Math.floor(local * 0.5) + z * 0.52;
+          k = (opts["Single pass"] ? 0 : 0.26 * Math.floor(local * 0.5)) + z * 0.52;
           lum =
             0.045 +
             clamp(1 - abs(d) / (opts.Width ?? 1 / 6)) ** (opts.Softness ?? 1) +
@@ -967,6 +994,13 @@ function renderLayer(
           break;
         }
         case 67: {
+          if(opts["Still wash"]){
+            const drift=opts.Drift||0;
+            const wave=drift?sin(X*3+Y*2-t*drift*2):0;
+            k=.08+.54*X+.28*Y+.055*wave;
+            lum=.74+.12*wave;
+            break;
+          }
           const z =
             v * 0.55 +
             sin(4 * u + phase * 0.35) * 0.22 +
@@ -1031,6 +1065,16 @@ function renderLayer(
           break;
         }
         case 1: {
+          if(opts["Twinkle only"]){
+            // Stagger smooth glints across the display without a beat pulse.
+            const point=fract(seed*31.7+X*7.31+Y*11.93);
+            const cycle=fract(point+t*(.21+.24*fract(seed*91.3)));
+            const shine=(.5-.5*Math.cos(TAU*cycle))**16;
+            k=fract(seed*17.3+X*.22);
+            lum=shine*.95;
+            white=shine**3*.78;
+            break;
+          }
           const z = fract(seed * 37 + t * (0.21 + seed * 0.7));
           k = Y * 0.6 + X * 0.44 + phase * 0.035;
           lum = 0.12 + 0.26 * beam(Y - X * 0.5 + beat * 0.09, 0.3);
@@ -1417,13 +1461,24 @@ function renderLayer(
     const mix = fract(k + (opts["Color offset"] || 0) / 4) * 4,
       i = Math.floor(mix),
       f = mix - i;
-    for (let c = 0; c < 3; c++) {
-      const out = Math.min(
+    // Keep the slow climb continuous between drum hits. Respect master
+    // brightness, prop rules and actual silent frames.
+    const lit = (opts["Twinkle only"] ? ruleGain*power : scene.effect===52&&opts["Rising fill"]
+      ? ruleGain*power*(.80+.12*energy)*(show.cfg.animation?1:clamp(energy*80))
+      : gain) * (opts["Light level"] ?? 1);
+    for (let c = 0; c < 3; c++)
+      pixel[c] = Math.min(
         255,
-        gain *
-          (opts["Light level"] ?? 1) *
+        lit *
           (lum * (C[i][c] * (1 - f) + C[(i + 1) % 4][c] * f) + white * C[4][c]),
       );
+    if (whiteCap < 1) {
+      // Turn the white part of the light into the scene's own color instead.
+      const w = Math.min(pixel[0], pixel[1], pixel[2]) * (1 - whiteCap);
+      if (w > 0) for (let c = 0; c < 3; c++) pixel[c] += w * (tint[c] - 1);
+    }
+    for (let c = 0; c < 3; c++) {
+      const out = pixel[c];
       if (!overlay) {
         if (crossMix !== null)
           rgb[pos] = rgb[pos] * (1 - crossMix) + out * crossMix;

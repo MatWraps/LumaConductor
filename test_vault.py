@@ -17,6 +17,15 @@ class StudioTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_generator_presets(self):
+        item = {"controls": {"power": "85", "themes": True}, "palette": "Holly"}
+        vault.options({"action":"saveGenerator","name":"Holiday","settings":item})
+        self.assertEqual(vault.options({})["generatorPresets"]["Holiday"], item)
+        with self.assertRaises(ValueError):
+            vault.options({"action":"saveGenerator","name":"__proto__","settings":item})
+        vault.options({"action":"deleteGenerator","name":"Holiday"})
+        self.assertEqual(vault.options({})["generatorPresets"], {})
+
     def test_project(self):
         data = (
             json.dumps(dict(name="Night", format="Luma/2")).encode()

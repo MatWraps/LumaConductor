@@ -9,7 +9,7 @@ export function setupAssistant(){
   panel.id="luma";
   panel.setAttribute("aria-label","Luma AI");
   panel.innerHTML=`
-  <div class="aiTop"><strong><span>✦</span> Luma AI</strong><small>VERSION 3</small><div class="grow"></div>
+  <div class="aiTop"><strong><span>✦</span> Luma AI</strong><small>VERSION 4</small><div class="grow"></div>
   <button id="aiExit" aria-label="Close assistant">✕</button></div>
   <div class="aiGrid"><div class="aiStage">
     <div class="aiLine"><strong id="aiNow">Original</strong><button id="aiCompare" disabled>Compare original</button></div>

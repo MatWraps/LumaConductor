@@ -1,10 +1,10 @@
 # LumaConductor field guide
 
-[Downloads](../README.md) · [Quick start](LumaConductor-3.0.0-Quick-Start.pdf) · [Full illustrated guide](LumaConductor-3.0.0-User-Guide.pdf)
+[Downloads](../README.md) · [Quick start](LumaConductor-4.0.0-Quick-Start.pdf) · [Full illustrated guide](LumaConductor-4.0.0-User-Guide.pdf)
 
 ## Install and start
 
-Use a desktop browser such as Chrome or Edge. Keep the console open while editing. If the tab closes, paste the local address printed in the console into your browser. Save your work and press Ctrl+C in the console to quit.
+Use a desktop browser such as Chrome or Edge. On Windows, the Start menu shortcut launches the app in the background. Save your work and close the editor tab to finish. For diagnostics, run `Start.cmd debug` from the app folder. When using the diagnostic launcher, keep the console open while editing. If the tab closes, paste the local address printed in the console into your browser. Save your work and press Ctrl+C in the console to quit.
 
 - **Windows x64** — Close earlier copies. Run the unsigned Setup file from the release you trust. Launch LumaConductor from Start. Python is included.
 - **macOS** — Install [Python 3.10 or newer](https://www.python.org/downloads/macos/), unzip the download and open **Start LumaConductor.command**. This is a portable Python app without a signed Mac installer. To run from Terminal, open the extracted folder in Terminal and run `python3 prism.py`.
@@ -13,14 +13,20 @@ Use a desktop browser such as Chrome or Edge. Keep the console open while editin
 ## Make a show in two minutes
 
 1. Leave **Demo neighborhood** and **Neon Drift** selected. The timeline starts empty so you can build by hand.
-2. Choose **AI → AI Director → Stage & Cinema → Deep Space → Generate 3 versions**. Press Space to play or pause. Compare A, B and C at the same moment.
+2. Choose **Auto Generate → Main Stage → Generate 3 versions**. Press Space to play or pause. Compare A, B and C at the same moment.
 3. Click a tree in the preview to target it. Drag an effect onto its timeline row. Click empty sky to return to the whole display.
 4. For a second approach, [download Tree-Sampler.json](Tree-Sampler.json) with GitHub's Download raw file button. Save your first design, then use **Advanced → Load design** with the demo layout and recording to see ten tree effects.
 5. Choose **Projects → Save snapshot**. Download a .luma copy to move the project between computers. It can contain your music and layout. Keep it out of public issue reports.
 
+## Make the first take your own
+
+- [Choose a genre, learn a reference and shape the ending](Auto-Generate-4.md)
+- [Set up optional Deep Analysis](Deep-Analysis.md)
+- [Route selected instruments](../Instrument%20Accents%20Guide.md)
+
 ## Try Luma AI on the demo
 
-1. Open **AI → AI Director**. Choose **Stage & Cinema → Deep Space**, set **Creative Freedom** to **Expressive** and generate three versions. Play a chorus and compare the takes.
+1. Open **Auto Generate**. Choose **Main Stage**, set **Energy** to **Expressive** and generate three versions. Play a chorus and compare the takes.
 2. Return to **AI** and type **Make the trees a spinning galaxy**. Choose **Open Luma AI**. Keep **Free** selected for a first try. Set Target to Trees and select a section to narrow the request.
 3. Choose **Preview changes**. Play the passage and switch between **Compare original** and **Show proposal**. Click a proposed layer to audition its start. Choose **Discard** or **Apply to timeline**. You can undo the applied change.
 4. Try **Add slow gold ribbons to the trees**. Use the assistant for new layers or changes to existing unlocked overlays. Edit base scenes directly in the timeline.

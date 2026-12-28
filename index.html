@@ -3,12 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>LumaConductor 3</title>
+    <title>LumaConductor 4.0.0 · Auto Generate</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
     <link rel="stylesheet" href="studio2.css" />
-  <link rel="stylesheet" href="assistant.css" /></head>
+  <link rel="stylesheet" href="assistant.css" />
+    <link rel="stylesheet" href="deep.css" /><link rel="stylesheet" href="composer.css"></head>
   <body>
     <header>
       <div class="brand">
@@ -23,7 +24,7 @@
         >
           <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
           <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
-        >LumaConductor <small>3.0</small>
+        >LumaConductor <small>4.0.0</small>
       </div>
       <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
         >User guide ↗</a
@@ -36,7 +37,8 @@
         ><button id="recover" title="Restore an autosaved session">
           Recover</button
         ><button id="loadDesign">Load design</button
-        ><button id="saveDesign">Save design</button>
+        ><button id="saveDesign">Save design</button
+        ><button id="openSettings" title="Save locations, analysis and update settings">Settings</button>
       </div>
       <select id="experience" aria-label="Workspace mode"><option value="basic">Beginner</option><option value="full">Advanced</option></select>
       <button id="togglePanel" aria-expanded="true" aria-controls="sidePanel">Hide sidebar</button><button id="export">Export</button
@@ -205,6 +207,7 @@
                   aria-label="Seek through the song"
                   tabindex="0"
                 ></canvas>
+                <canvas id="deepLanes" hidden aria-label="Deep analysis rows. Click to seek."></canvas>
                 <div id="ruler"></div><div id="soundTrack" hidden></div>
               </div>
               <div id="lanes"></div>
@@ -263,6 +266,14 @@
           <div id="quickIdeas"></div></div>
         </div>
         <div id="designPanel">
+          <div class="group rulesGroup">
+            <div class="row">
+              <small title="Your preferences for how any show behaves around the music">SHOW RULES</small
+              ><button id="openRules">Edit…</button>
+            </div>
+            <select id="rulesQuick" aria-label="Show rules"></select>
+            <p id="rulesNote" class="ruleNote"></p>
+          </div>
           <div class="group">
             <small>STYLE</small>
             <select id="simpleStyle" aria-label="Show style"></select><div class="options" id="styles"></div>
@@ -300,6 +311,23 @@
           </div>
         </div>
         <div id="musicPanel" hidden>
+          <div class="group deepGroup">
+            <div class="row">
+              <small>DEEP ANALYSIS</small
+              ><button id="deepSetup" title="Install or change the Analysis Pack">Analysis Pack…</button>
+            </div>
+            <p id="deepStatus" class="deepStatus" role="status"></p>
+            <progress id="deepProgress" max="1" value="0" hidden></progress>
+            <div class="row mini">
+              <button id="deepRun" class="primary" disabled>Analyze song</button
+              ><button id="deepCancel" hidden>Cancel</button>
+            </div>
+            <dl id="deepSummary" hidden></dl>
+            <details id="deepLanesBox">
+              <summary>Timeline rows</summary>
+              <div id="deepLaneToggles" class="deepChecks"></div>
+            </details>
+          </div>
           <div class="group">
             <div class="row">
               <small>INTENSITY</small><output id="level"></output>
@@ -617,21 +645,150 @@
       <button id="offline">Import XML only</button>
     </dialog>
     <dialog id="actionsMenu"></dialog>
-    <dialog id="composer">
-      <div class="row">
-        <h2>Auto Generate</h2>
-        <button id="cancelCompose">Close</button>
+
+    <dialog id="composer" aria-labelledby="builderTitle">
+      <div class="cgTop">
+        <h2 id="builderTitle">Auto Generate</h2>
+        <div class="cgSwitch" aria-label="Workspace mode"><button id="cgSimple">Simple</button><button id="cgAdvanced">Advanced</button></div>
+        <button id="cgHelp">Walkthrough</button>
+        <button id="cancelCompose" aria-label="Close Auto Generate">✕</button>
       </div>
-      <section id="director">
-        <div class="row"><label for="method">Generation</label>
-        <select id="method"><option value="quick">Quick Generate</option><option value="phrase">Choreographer</option><option value="director">AI Director · offline</option></select>
-        </div>
-        <div class="row profilePick">
+      <div class="cgMain">
+        <nav id="cgNav" aria-label="Generation settings"></nav>
+        <div id="cgBody">
+          <div id="cgTour" hidden><strong id="cgStep"></strong><p id="cgInstruction"></p><button id="cgNext">Next</button> <button id="cgSkip">End tour</button></div>
+          <div id="cgSong"><div><strong id="cgName"></strong><span id="cgTime"></span></div><button id="cgStatus"></button></div>
+          <div id="cgMap"><canvas id="cgWave" width="1600" height="94" aria-label="Song waveform"></canvas><div id="cgMarks"></div><i id="cgHead"></i></div>
+          <div class="cgSeek"><span id="cgFrom"></span><input type="range" id="cgSeek" aria-label="Preview start time" min="0" step=".025"><button id="cgEdit">Edit section</button></div>
+          <section data-page="Overview">
+            <div id="sgBasics">
+              <div class="cgPair"><label>Music genre<select id="sgGenre"></select></label><label>Occasion<select id="sgOccasion"></select></label></div>
+              <div class="sgHint"><small id="sgDetected"></small><button id="sgMain">Main Stage</button></div>
+              <details id="sgLearn"><summary>My sequencing styles</summary>
+                <p>Choose one XSQ, one FSEQ or a matching pair. XSQ measures timing and prop activity. FSEQ samples RGB output. Load the same song to compare accents. Only the measurements stay in your library.</p>
+                <div class="sgHint"><select aria-label="Saved style" id="sgProfile"></select><button id="sgApply">Apply</button><button id="sgRemove">Remove</button></div>
+                <label><input type="checkbox" id="sgUsePalette"> Also use the closest matching palette for the whole show</label>
+                <input type="file" id="sgFiles" accept=".xsq,.fseq" multiple hidden>
+                <div class="sgHint"><button id="sgBrowse">Learn from files</button><input aria-label="Name this style" placeholder="Name this style" maxlength="52" id="sgName"><button id="sgSave" disabled>Save</button></div>
+                <p role="status" id="sgStatus"></p>
+              </details>
+            </div>
+            <div class="cgTitle"><h3>Choose a look</h3><button id="cgMoreStyles">All styles</button></div>
+            <div id="cgCategories"></div>
+            <div id="cgCards"></div>
+            <div id="cgDescription"></div>
+            <div class="cgPair"><div><label for="cgEnergy">Energy <output id="cgEnergyName"></output></label>
+              <input type="range" id="cgEnergy" min="0" max="3" value="1" aria-describedby="cgEnergyHelp">
+              <small id="cgEnergyHelp">Adjust motion, variety and accents together.</small></div>
+              <div id="cgColorSlot"></div></div>
+            <div class="cgChecks"><label><input id="cgFollow" type="checkbox">Follow instruments</label><label><input id="cgSounds" type="checkbox">Catch sound effects</label></div>
+            <div id="cgSimpleBrief"></div>
+          </section>
+          <section data-page="Music" hidden><h3>Music and timing</h3><p id="musicSummary"></p><div id="cgAnalysis"></div>
+          <p>Adjust BPM, tap tempo or resize song sections in the main timeline before generating.</p><button id="cgTimeline">Return to timeline</button></section>
+          <section data-page="Show style" hidden><h3>Show style</h3><div id="cgProfile"><div class="row profilePick">
           <label>Category<select id="showCategory"></select></label>
           <label>Show profile<select id="autoStyle" aria-describedby="profileHint"></select></label>
         </div>
         <p id="profileHint"></p>
-        <div id="directorNotes" hidden>
+        </div>
+            <label for="power">Brightness <output id="powerVal"></output></label><input type="range" id="power" min="5" max="100">
+            <details class="inspector" open>
+            <summary>Direction</summary>
+            <label
+              >Effect variety<input
+                id="variety"
+                type="range"
+                min="0"
+                max="100"
+                value="55" /></label
+            ><label
+              ><input type="checkbox" id="favColors" /> Favorite palettes
+              only</label
+            ><label
+              ><input type="checkbox" id="favEffects" /> Favorite effects
+              only</label
+            ><label
+              ><input type="checkbox" checked id="themes" /> Repeat musical
+              themes</label
+            ><label
+              ><input type="checkbox" checked id="anticipate" /> Anticipate
+              builds and drops</label
+            >
+          </details>
+
+          <label
+            ><input id="myRotation" type="checkbox" /> Use my rotation and
+            colors as default</label
+          ><div id="audioDynamics">
+            <label>Dynamics <output id="contrastVal"></output></label
+            ><input type="range" id="contrast" min="0" max="100" />
+            <p class="contrastHelp">
+              Higher settings dim quiet passages and accent the first beat of a
+              drop. Intensity sets overall brightness.
+            </p>
+            <div class="mixer" id="autoHits"></div>
+          </div>
+          </section>
+          <section data-page="Colors" hidden><h3>Colors</h3><div id="cgColorsPanel"><div id="cgColor"><label for="paletteMode">Section colors</label>
+              <select id="paletteMode">
+                <option value="vary">Vary each section</option>
+                <option value="repeat">Repeat colors by section type</option>
+                <option value="single">One palette for the whole show</option>
+              </select>
+            <div id="oneColor" hidden>
+            <button id="fixedPick">
+              <span id="fixedSwatches" class="paletteStrip"></span
+              ><span id="fixedName"></span> · Browse palettes
+            </button>
+          </div>
+          </div></div>
+          <p>Use one palette, repeat a color scheme for every chorus, or vary it across the song.</p><div id="cgStrips"></div></section>
+          <section data-page="Sections" hidden><h3>Song sections</h3><label for="styleGrid">Split song by</label>
+              <select id="styleGrid">
+                <option value="0">Music sections</option>
+                <option value="2">2 bars</option>
+                <option value="4">4 bars</option>
+                <option value="8">8 bars</option>
+                <option value="16">16 bars</option>
+                <option value="32">32 bars</option>
+              </select>
+            <div id="sectionDetails">
+            <div class="row">
+              <strong id="sectionCount" class="grow"></strong
+              ><button id="suggestStyles">Suggest styles</button
+              ><button id="resetStyles">Reset styles</button>
+            </div>
+            <p id="sectionHint">
+              Choose a style for any row. Auto colors follow the style.
+              Suggestions replace the style choices below.
+            </p>
+            <div id="sectionList"></div>
+          </div></section>
+          <section data-page="Instruments" hidden><h3>Instrument accents</h3><label
+            ><input type="checkbox" id="parts" checked /> Coordinate trees,
+            matrices and coro props</label
+          >
+          <details id="band" hidden>
+            <summary>Instrument accents · Deep Analysis</summary>
+            <label><input type="checkbox" id="bandActive" checked> Add editable accents to coordinated props</label>
+            <label>Accent density<select id="bandDensity"><option value="0">Sparse</option><option value="1" selected>Balanced</option><option value="2">Busy</option></select></label>
+            <div id="bandTargets" class="deepChecks" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
+            <p>Choose a prop or group for each sound. Off skips extra accents for that instrument. Custom rotations and favorite effects take priority.</p>
+          </details>
+          <p id="cgBandNote"></p><button id="cgAnalyze">Review music analysis</button></section>
+          <section data-page="AI Director" hidden><h3>Generation method</h3><div class="row"><label for="method">Generation</label>
+        <select id="method"><option value="quick">Quick Generate</option><option value="phrase">Choreographer</option><option value="director">AI Director · offline</option></select>
+        </div>
+        <section id="sgAdvanced"><h3>Choreography</h3><p>AI Director uses the genre and occasion from Overview. Manual section edits take priority.</p><div id="sgDials"></div>
+            <label><input type="checkbox" id="sgSparkle" checked> Sparkle ending</label>
+            <label>Shape motion<select id="sgDirection"><option>Alternate</option><option>Out</option><option>In</option></select></label>
+            <small>Set the shape below. Adjust the origin, tilt, width, rotation and inward motion on individual clips.</small></section>
+        <div id="cgDirectorBrief"><details id="cgBrief"><summary>Describe your show</summary>
+          <p>Local keyword matching. Review the changes below before generating.</p>
+          <textarea id="cgText" rows="2" maxlength="800" placeholder="High energy, kicks on trees, bass on matrix, blue intro, star reveal"></textarea>
+          <button id="cgInterpret">Apply directions</button><p role="status" id="cgParsed"></p></details></div>
+          <div id="director"><div id="directorNotes" hidden>
         <label id="revealOption"><input type="checkbox" id="autoReveal" checked> Shape reveals on major transitions</label>
         <p id="directorHelp"></p>
         <section id="creative" hidden>
@@ -663,103 +820,22 @@
             <div id="soundRows"></div>
           </details>
         </div></div>
-      </section>
-      <div class="composerGrid">
-        <div>
-          <p id="musicSummary"></p>
-          <p id="genRegion"></p>
-          <details class="inspector" open>
-            <summary>Direction</summary>
-            <label
-              >Effect variety<input
-                id="variety"
-                type="range"
-                min="0"
-                max="100"
-                value="55" /></label
-            ><label
-              ><input type="checkbox" id="favColors" /> Favorite palettes
-              only</label
-            ><label
-              ><input type="checkbox" id="favEffects" /> Favorite effects
-              only</label
-            ><label
-              ><input type="checkbox" checked id="themes" /> Repeat musical
-              themes</label
-            ><label
-              ><input type="checkbox" checked id="anticipate" /> Anticipate
-              builds and drops</label
-            >
-          </details>
-
-          <label>Intensity <output id="powerVal"></output></label
-          ><input type="range" id="power" min="5" max="100" />
-          <div id="audioDynamics">
-            <label>Dynamics <output id="contrastVal"></output></label
-            ><input type="range" id="contrast" min="0" max="100" />
-            <p class="contrastHelp">
-              Higher settings dim quiet passages and accent the first beat of a
-              drop. Intensity sets overall brightness.
-            </p>
-            <div class="mixer" id="autoHits"></div>
-          </div>
-          <label
-            ><input type="checkbox" id="parts" checked /> Coordinate trees,
-            matrices and coro props</label
-          >
-          <p>
-            Compare three versions after generating. Switch versions above the
-            preview. Undo generation restores your original design.
-          </p>
-          <label
-            ><input id="myRotation" type="checkbox" /> Use my rotation and
-            colors as default</label
-          ><button class="primary" id="generate">Generate 3 versions</button>
-          <p id="planError" role="alert"></p>
+      </div>
+          <label id="cgShapeLabel">Reveal shape<select id="cgShape"><option value="">Rotate shapes</option><option value="121">Square</option><option value="122">Star</option><option value="123">Triangle</option><option value="124">Circle</option><option value="125">Hexagon</option><option value="diamond">Diamond</option></select></label></section>
+          <section data-page="Show rules" hidden><h3>Show rules</h3><p>These rules also apply to the main preview and exports. Changing them updates the current show immediately.</p><div id="cgRuleSlot"></div></section>
         </div>
-        <div>
-          <div class="splitControls">
-            <div>
-              <label for="styleGrid">Split song by</label>
-              <select id="styleGrid">
-                <option value="0">Music sections</option>
-                <option value="2">2 bars</option>
-                <option value="4">4 bars</option>
-                <option value="8">8 bars</option>
-                <option value="16">16 bars</option>
-                <option value="32">32 bars</option>
-              </select>
-            </div>
-            <div>
-              <label for="paletteMode">Section colors</label>
-              <select id="paletteMode">
-                <option value="vary">Vary each section</option>
-                <option value="repeat">Repeat colors by section type</option>
-                <option value="single">One palette for the whole show</option>
-              </select>
-            </div>
-          </div>
-          <div id="oneColor" hidden>
-            <button id="fixedPick">
-              <span id="fixedSwatches" class="paletteStrip"></span
-              ><span id="fixedName"></span> · Browse palettes
-            </button>
-          </div>
-          <div id="sectionDetails">
-            <div class="row">
-              <strong id="sectionCount" class="grow"></strong
-              ><button id="suggestStyles">Suggest styles</button
-              ><button id="resetStyles">Reset styles</button>
-            </div>
-            <p id="sectionHint">
-              Choose a style for any row. Auto colors follow the style.
-              Suggestions replace the style choices below.
-            </p>
-            <div id="sectionList"></div>
-          </div>
+        <div id="cgSide">
+          <h3>Show plan</h3><div id="cgPlan"></div>
+          <button id="cgPlay">▶ Preview 15 seconds</button>
+          <div id="cgSaved"><label for="cgPresets">Saved presets</label><select id="cgPresets"></select>
+          <div class="cgActions"><button id="cgLoad">Load</button><button id="cgDelete">Delete</button></div>
+          <details><summary>Save as preset</summary><input id="cgPresetName" maxlength="52" placeholder="Name this setup" aria-label="Preset name"><button id="cgSave">Save preset</button></details>
+          <p id="cgFeedback" role="status"></p></div>
         </div>
       </div>
+      <div class="cgFooter"><button id="cgReset">Reset settings</button><div><p id="genRegion"></p><p id="planError" role="alert"></p></div><button class="primary" id="generate">Generate 3 versions</button></div>
     </dialog>
+    <dialog id="cgPlayer"><div class="cgTop"><h2>Preview · A / Balanced</h2><button id="cgStop">Close</button></div><canvas id="cgScreen" width="960" height="510"></canvas><p id="cgPosition"></p></dialog>
     <dialog id="render">
       <h2 id="exportTitle">Export sequence</h2>
       <p id="summary"></p>
@@ -779,6 +855,13 @@
           <option value="fseq">FSEQ · render with xLights</option>
         </select>
         <p id="note"></p>
+        <label class="deepExportLabel"
+          ><input type="checkbox" id="deepExport" checked /> Add deep analysis timing tracks</label
+        >
+        <details class="deepExportList">
+          <summary>Choose timing tracks</summary>
+          <div id="deepTrackList" class="deepChecks"></div>
+        </details>
       </div>
       <label id="playOption" hidden
         ><input type="checkbox" id="autoplay" /> Start playback in the new
@@ -953,6 +1036,133 @@
         <button id="exitMovie">Close</button
         ><button class="primary" id="record">Record preview</button
         ><button hidden id="downloadMovie">Download video</button>
+      </div>
+    </dialog>
+    <dialog id="packDialog" class="wideDialog">
+      <h2>Analysis Pack</h2>
+      <p>
+        Free, optional tools that listen to a song in depth on this computer: they separate
+        drums, bass, vocals and other instruments, then find every beat, bar and downbeat,
+        each kick, snare and hi-hat, the melody and bass notes, the key, the lyrics with
+        word timing, repeating riffs, and the intro, verses, choruses, builds, drops and
+        breakdowns. Songs never leave your computer.
+      </p>
+      <dl class="packFacts">
+        <dt>Status</dt><dd id="packState"></dd>
+        <dt>Parts</dt><dd id="packParts"></dd>
+        <dt>Download</dt><dd><span id="packSize"></span> once, plus about 2 GB while installing</dd>
+        <dt>Processor</dt><dd id="packGpu"></dd>
+        <dt>Folder</dt><dd><span id="packFolder"></span> <button id="packLocations" type="button">Change…</button></dd>
+      </dl>
+      <div class="packOptions">
+        <label>Lyrics
+          <select id="lyricModel">
+            <option value="small.en">Standard (recommended)</option>
+            <option value="medium.en">Accurate · slower, larger download</option>
+            <option value="distil-large-v3">Best · needs a graphics card for speed</option>
+            <option value="base.en">Fast · less accurate</option>
+            <option value="off">Off</option>
+          </select></label>
+        <label>Use
+          <select id="deepDevice">
+            <option value="auto">Graphics card when available</option>
+            <option value="cpu">Processor only</option>
+            <option value="cuda">NVIDIA graphics card</option>
+          </select></label>
+        <label><input type="checkbox" id="autoApply" checked /> Use saved analyses automatically when a song loads</label>
+        <label><input type="checkbox" id="keepStems" /> Keep separated instrument files (WAV) with the analysis</label>
+      </div>
+      <div class="row">
+        <button id="packRemove" hidden>Remove</button>
+        <div class="grow"></div>
+        <button id="packClose">Close</button>
+        <button id="packCpu" title="Smaller download without graphics card support">Install processor-only</button>
+        <button id="packInstall" class="primary">Install</button>
+      </div>
+    </dialog>
+    <dialog id="rulesDialog" class="wideDialog">
+      <h2>Show rules</h2>
+      <p class="muted">Rules shape every show around the music: generated takes, edited shows and exports.
+        Start from a preset, change anything, then save it under your own name.</p>
+      <div class="row">
+        <label>Start from <select id="rulesPick"></select></label>
+        <div class="grow"></div>
+        <button id="ruleImport" type="button">Import…</button>
+        <button id="ruleShare" type="button">Download to share</button>
+        <button id="ruleDelete" type="button">Delete</button>
+      </div>
+      <fieldset>
+        <legend>Featured props</legend>
+        <p class="muted">These stay at full brightness. Everything else follows the level below.</p>
+        <div id="ruleFeatured" class="chipRow"></div>
+        <div class="row"><select id="ruleProps" aria-label="Feature a single prop"></select></div>
+        <div id="rulePicked" class="chipRow"></div>
+        <label class="slider">Everything else <input type="range" id="ruleOthers" min="20" max="100" step="5" /><output id="ruleOthersOut"></output></label>
+      </fieldset>
+      <fieldset>
+        <legend>Around the music</legend>
+        <label class="slider">Quiet parts (intro, breaks) <input type="range" id="ruleQuiet" min="10" max="100" step="5" /><output id="ruleQuietOut"></output></label>
+        <label class="slider">Clear out before drops <input type="range" id="ruleClear" min="0" max="100" step="5" /><output id="ruleClearOut"></output></label>
+        <label class="slider">Clear-out length (beats) <input type="range" id="ruleClearBeats" min="1" max="8" step="1" /></label>
+        <label class="slider">Settle after the hit <input type="range" id="ruleSettle" min="30" max="100" step="5" /><output id="ruleSettleOut"></output></label>
+        <label><input type="checkbox" id="ruleSilence" /> Go dark when the music is silent</label>
+      </fieldset>
+      <fieldset>
+        <legend>White light and the ending</legend>
+        <label>White light
+          <select id="ruleWhite">
+            <option value="any">Anywhere</option>
+            <option value="peaks">Only in drops and choruses</option>
+            <option value="never">Never (use the scene color)</option>
+          </select></label>
+        <label class="slider">White fade time <input type="range" id="ruleWhiteEase" min="0" max="4" step="0.25" /><output id="ruleWhiteEaseOut"></output></label>
+        <label><input type="checkbox" id="ruleEnding" /> End the song dark</label>
+        <label class="slider">Final fade <input type="range" id="ruleEndFade" min="0.5" max="15" step="0.5" /><output id="ruleEndFadeOut"></output></label>
+      </fieldset>
+      <fieldset>
+        <legend>Effects never used in generated shows <span id="ruleBlockedCount" class="muted"></span></legend>
+        <input type="search" id="ruleFind" placeholder="Search effects" aria-label="Search effects to block" />
+        <div id="ruleBlocked" class="chipRow scrollChips"></div>
+      </fieldset>
+      <p id="ruleSummary" class="ruleNote"></p>
+      <p id="ruleError" role="alert"></p>
+      <div class="row">
+        <label>Name <input id="ruleName" maxlength="40" /></label>
+        <div class="grow"></div>
+        <button id="ruleCancel">Cancel</button>
+        <button id="ruleSave" class="primary">Save and use</button>
+      </div>
+      <input hidden type="file" id="ruleFile" accept=".json" />
+    </dialog>
+    <dialog id="settingsDialog" class="wideDialog">
+      <h2>Settings</h2>
+      <h3>Save locations</h3>
+      <p class="muted">Choose where LumaConductor keeps your files. Folders are created when needed.</p>
+      <div id="locationRows"></div>
+      <h3>Updates</h3>
+      <label><input type="checkbox" id="updateCheck" /> Check for updates when LumaConductor opens</label>
+      <div class="row">
+        <span class="muted">Version <span id="appVersion"></span></span>
+        <button id="updateNow" type="button">Check now</button>
+        <span id="updateResult" role="status"></span>
+      </div>
+      <p id="settingsError" role="alert"></p>
+      <div class="row">
+        <div class="grow"></div>
+        <button id="settingsCancel">Cancel</button>
+        <button id="settingsSave" class="primary">Save</button>
+      </div>
+    </dialog>
+    <dialog id="updateDialog">
+      <h2 id="updateTitle">Update available</h2>
+      <p id="updateMeta" class="muted"></p>
+      <pre id="updateNotes" class="updateNotes"></pre>
+      <div class="row">
+        <button id="updateSkip">Skip this version</button>
+        <div class="grow"></div>
+        <button id="updatePage">Release notes</button>
+        <button id="updateLater">Later</button>
+        <button id="updateDownload" class="primary">Download</button>
       </div>
     </dialog>
   </body>

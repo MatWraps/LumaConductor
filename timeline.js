@@ -23,6 +23,7 @@ let redoStack = [],
 const timeOf = (f) =>
   clock(f / 40) + "." + String((f % 40) * 25).padStart(3, "0");
 function validateTrack(d) {
+  validateSections(d.stageSections,d.duration ? Math.ceil(d.duration*40) : undefined);
   validateSections(
     d.musicSections,
     d.duration ? Math.ceil(d.duration * 40) : undefined,

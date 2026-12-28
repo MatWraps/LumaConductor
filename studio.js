@@ -247,6 +247,15 @@ function snap(f) {
         ? best
         : Math.round(f);
     }
+    if (session.show.phase) {
+      const bars=$("snapKind").value==="Bar";
+      let closest=f<session.show.frames/2?0:session.show.frames;
+      for(const beat of session.show.beats){
+        if(bars && beat.label!=="1")continue;
+        if(Math.abs(beat.start-f)<Math.abs(closest-f))closest=beat.start;
+      }
+      return closest;
+    }
     if ($("snapKind").value === "Bar") {
       const size = session.show.step * 4;
       return Math.round(

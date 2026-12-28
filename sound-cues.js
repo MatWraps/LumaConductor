@@ -97,7 +97,12 @@ export function openSounds(){
   }
   visible();
 }
-export function soundLayers(plan){
+export function impactFrames(){
+  if(!$("useSounds").checked)return [];
+  if(!events)scan();
+  return events.filter(e=>e.kind==="Impact"&&!e.off).map(e=>e.start);
+}
+export function soundLayers(plan,opening){
   if(plan.directed.mode!=="director"||s.silent)return;
   const enabled=$("useSounds").checked;
   if(enabled&&!events)scan();
@@ -105,8 +110,9 @@ export function soundLayers(plan){
   if(!enabled)return;
   const ends=[];
   for(const c of events.filter(e=>!e.off).sort((a,b)=>a.start-b.start)){
-    if(plan.directed.still&&!c.manual)continue;
+    if((plan.directed.still||plan.stage?.g==="Classical"||plan.stage?.g==="Acoustic")&&!c.manual)continue;
     const {start,end,kind}=c;
+    if(opening&&!c.manual&&kind==="Impact"&&start===opening.onset)continue;
     let lane=14;while(ends[lane]>start)lane++;
     ends[lane]=end;
     const silent=kind==="Silence",hit=kind==="Impact"||kind==="Rise";

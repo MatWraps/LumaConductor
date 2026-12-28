@@ -7,6 +7,7 @@ const types = [
   "Chorus",
   "Break",
   "Unmarked",
+  "Crest",
 ];
 function validateSections(rows, frames) {
   if (rows == null) return;

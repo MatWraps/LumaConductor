@@ -3,6 +3,25 @@ import { setupBench, preference, prefs } from "./workbench.js";
 import { setupArrange } from "./arrange.js";
 import { setupProjects } from "./projects.js";
 import { setupCinema } from "./cinema.js";
+// Keep the local desktop helper alive while any editor tab is open.
+if (location.hostname === "127.0.0.1") {
+  const tab = crypto.randomUUID();
+  const notify = state => fetch("/session/" + state, {
+    method:"POST", headers:{"X-Luma":"1"}, body:tab, keepalive:true
+  }).catch(() => {});
+  let timer;
+  function connect(){
+    clearInterval(timer);
+    notify("open");
+    timer=setInterval(()=>notify("open"),30000);
+  }
+  connect();
+  window.addEventListener("pageshow", e=>{if(e.persisted)connect()});
+  window.addEventListener("pagehide", ()=>{
+    clearInterval(timer);
+    notify("close");
+  });
+}
 await preference().catch(() => {});
 startApp();
 setupBench();
@@ -10,7 +29,13 @@ setupArrange();
 setupProjects();
 setupCinema();
 import { setupAssistant } from "./assistant.js";
+import { setupDeep } from "./deep.js";
+import { setupRules } from "./rules.js";
+import { setupSettings } from "./settings.js";
 setupAssistant();
+setupDeep();
+setupSettings();
+await setupRules().catch(() => {});
 setupWorkspaceModes();
 
 
@@ -72,7 +97,8 @@ function setupWorkspaceModes(){
     $(id).onclick=()=>{
       $("compose").click();
       $("method").value=method;
-      $("method").onchange();
+      $("method").dispatchEvent(new Event("change",{bubbles:true}));
+      $("composer").dispatchEvent(new Event("showDirection"));
     };
   }
   for(const b of $("aiExamples").children){

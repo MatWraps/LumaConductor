@@ -43,6 +43,20 @@ def options(req):
         if len(prefs["colors"]) >= 500:
             raise ValueError("Palette library full.")
         prefs["colors"][name] = colors
+    elif action in ("saveGenerator", "deleteGenerator", "saveReference", "deleteReference"):
+        name = req.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 52 or name in ("__proto__", "prototype", "constructor"):
+            raise ValueError("Choose a valid preset name.")
+        bank = prefs.setdefault("references" if action.endswith("Reference") else "generatorPresets", {})
+        if action.startswith("delete"):
+            bank.pop(name, None)
+        else:
+            item = req.get("settings")
+            if not isinstance(item, dict) or len(json.dumps(item)) > 48000:
+                raise ValueError("Invalid preset.")
+            if name not in bank and len(bank) >= 64:
+                raise ValueError("Remove a preset before adding another.")
+            bank[name] = item
     elif action == "workspace":
         key, value = req["key"], req["value"]
         allowed = {"mode": ("basic", "full"), "collapsed": ("true", "false"),
@@ -65,8 +79,12 @@ def options(req):
     return prefs
 
 
-def projects(action, data):
-    folder = ROOT / "Projects"
+def projects(action, data, folder=None):
+    if folder is None:
+        # A folder chosen under Locations wins; otherwise the library default.
+        from analysis_service import _read
+        custom = _read().get("locations", {}).get("projects")
+        folder = Path(custom) if custom else ROOT / "Projects"
     if action == "list":
         result = []
         for path in sorted(
@@ -98,3 +116,48 @@ def projects(action, data):
     key = secrets.token_hex(16)
     atomic(folder / (key + ".luma"), data)
     return {"key": key}
+
+
+RULE_KEYS = {
+    "featured": list, "others": (int, float), "quiet": (int, float), "white": str,
+    "whiteEase": (int, float), "clearOut": (int, float), "clearBeats": (int, float),
+    "settle": (int, float), "silence": bool, "ending": str, "endFade": (int, float),
+    "blocked": list, "name": str,
+}
+
+
+def valid_rule(r):
+    if not isinstance(r, dict) or not isinstance(r.get("name"), str):
+        return False
+    if not 0 < len(r["name"].strip()) <= 40:
+        return False
+    for key, value in r.items():
+        kind = RULE_KEYS.get(key)
+        if kind is None or not isinstance(value, kind) or isinstance(value, bool) and kind != bool:
+            return False
+    if r.get("white", "any") not in ("any", "peaks", "never"):
+        return False
+    if r.get("ending", "keep") not in ("keep", "dark"):
+        return False
+    lists = r.get("featured", []) + r.get("blocked", [])
+    return len(lists) <= 400 and all(isinstance(x, (str, int)) and not isinstance(x, bool)
+                                     for x in lists)
+
+
+def rules(req, path=None):
+    """Saved Show Rules: {"active": name, "custom": [rule, ...]}."""
+    path = path or ROOT / "rules.json"
+    saved = json.loads(path.read_bytes()) if path.exists() else {"active": "Off", "custom": []}
+    if not req:
+        return saved
+    custom = req.get("custom", saved["custom"])
+    active = req.get("active", saved["active"])
+    if (not isinstance(custom, list) or len(custom) > 100 or not all(map(valid_rule, custom))
+            or not isinstance(active, str) or len(active) > 40):
+        raise ValueError("Invalid show rules.")
+    names = [r["name"] for r in custom]
+    if len(set(names)) != len(names):
+        raise ValueError("Each saved rule set needs its own name.")
+    saved = {"active": active, "custom": custom}
+    atomic(path, json.dumps(saved).encode())
+    return saved

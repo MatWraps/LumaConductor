@@ -1,4 +1,6 @@
 import { correctedMusic } from "./sections.js";
+import { deepMusic, performedClock, gridFrom } from "./deep-core.js";
+import { compileRules, ruleState } from "./rules-core.js";
 import { level, prepareFades } from "./fades.js";
 import { isReveal } from "./signature.js";
 import { TAU, sin, clamp, abs, palettes, fx, renderLayer } from "./engine.js";
@@ -427,7 +429,9 @@ function score(show, analysis) {
   const key = [show.frames, show.step, show.offset].join("/");
   if (analysis.key !== key) {
     analysis.key = key;
-    analysis.map = analysis.rms
+    analysis.map = analysis.deep
+      ? deepMusic(show, analysis.deep)
+      : analysis.rms
       ? musicalMap(show, analysis)
       : {
           cues: [
@@ -440,12 +444,24 @@ function score(show, analysis) {
         };
   }
   let music = analysis.map;
-  if (cfg.musicSections?.at(-1)?.end === frames) {
-    const cacheKey = JSON.stringify(cfg.musicSections);
+  if (analysis.deep?.beats?.length && analysis.deep.downbeats) {
+    const grid=gridFrom(analysis.deep);
+    // Editing BPM or the offset explicitly switches back to the user's grid.
+    if (Math.abs(cfg.bpm-grid.bpm)<.001 && cfg.offset===grid.offset) {
+      music.clock ??= performedClock(analysis.deep,frames);
+      if(music.clock){
+        show.beats=music.clock.beats;
+        show.phase=music.clock.phase;
+      }
+    }
+  }
+  const sectionInput=cfg.musicSections??cfg.stageSections;
+  if (sectionInput?.at(-1)?.end === frames) {
+    const cacheKey = JSON.stringify(sectionInput);
     if (music.customKey !== cacheKey) {
       music.custom = correctedMusic(
         music,
-        cfg.musicSections,
+        sectionInput,
         frames,
         show.step,
       );
@@ -456,6 +472,9 @@ function score(show, analysis) {
   show.sections = music.cues;
   show.drive = music.intensity;
   // Only new ballad takes opt in. Keep silence, hits, user fades and the intensity control.
+  if(cfg.stage&&music.intensity&&!cfg.directed?.sustained){
+    show.drive=Float32Array.from(music.intensity,v=>v>0&&v<1?Math.pow(v,.57):v);
+  }
   if(cfg.directed?.sustained && music.intensity){
     const raw=music.raw || music.intensity;
     show.drive=Float32Array.from(music.intensity,(v,i)=>{
@@ -475,11 +494,13 @@ function score(show, analysis) {
   show.attack = music.attack;
   show.response = analysis.silent ? 0 : clamp((cfg.dynamics ?? 0) / 100);
   show.hits = analysis.hits;
+  // Show Rules shape brightness and white light around the song's sections.
+  show.rules = analysis.silent ? null : compileRules(ruleState.active, show, analysis);
   const gainSum = new Float64Array(frames + 1);
   // Native xLights effects use the mean. Exact rendering evaluates each frame.
   const frameGain = (mix, f) =>
     (1 + show.response * ((show.drive?.[f] ?? 1) - 1)) *
-    hitBoost(show.hits, mix, f);
+    hitBoost(show.hits, mix, f) * (show.rules?.gain[f] ?? 1);
   for (let f = 0; f < frames; f++)
     gainSum[f + 1] = gainSum[f] + frameGain(cfg.hitMix, f);
   function average(s) {
@@ -540,7 +561,11 @@ function score(show, analysis) {
     s.musicGain = average(s);
     s.layers = show.clips.filter((c) => c.start < s.end && c.end > s.start);
     // A shape reveal is a mask for the completed composite, including prop layers.
-    if(s.layers.some(c=>isReveal(c.effect)))s.layers.sort((a,b)=>Number(isReveal(a.effect))-Number(isReveal(b.effect)));
+    if(s.layers.some(c=>isReveal(c.effect))){
+      // The long rising fill continues above the short transition mask.
+      const order=c=>c.effect===52&&c.params?.["Rising fill"]?.[0]?.[1]===1?2:Number(isReveal(c.effect));
+      s.layers.sort((a,b)=>order(a)-order(b));
+    }
     show.lookup.fill(i, s.start, s.end);
   });
   prepareFades(show);
