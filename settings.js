@@ -11,6 +11,67 @@ let view = null;
 
 const call = (url, body = {}) => post(url, JSON.stringify(body));
 
+function chooseFolder(input, name) {
+  const dialog = $("folderDialog"), path = $("folderPath"), items = $("folderItems");
+  const status = $("folderStatus"), filter = $("folderFilter"), choose = $("folderChoose");
+  let current, serial = 0;
+  function button(label, target) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.title = target;
+    b.onclick = () => load(target);
+    return b;
+  }
+  function render() {
+    if (!current) return;
+    const q = filter.value.toLowerCase();
+    const names = current.folders.filter(n => n.toLowerCase().includes(q));
+    const sep = current.path.startsWith("/") ? "/" : String.fromCharCode(92);
+    const prefix = current.path.endsWith(sep) ? current.path : current.path + sep;
+    items.replaceChildren(...names.slice(0,500).map(n => button(n, prefix + n)));
+    items.scrollTop = 0;
+    status.textContent = names.length > 500 ? "Showing 500 folders. Filter to narrow the list."
+      : !names.length ? (q ? "No matches." : "No subfolders. You can select this folder.")
+      : "Open a subfolder or select the current folder. Save in Settings to apply.";
+  }
+  async function load(target, initial = false) {
+    const ticket = ++serial;
+    choose.disabled = $("folderUp").disabled = filter.disabled = true;
+    items.replaceChildren();
+    path.value = target;
+    filter.value = "";
+    status.textContent = "Loading folders…";
+    try {
+      const result = await call("folders", {path:target, initial});
+      if (!dialog.open || ticket !== serial) return;
+      current = result;
+      path.value = result.path;
+      $("folderRoots").replaceChildren(...result.roots.map((r,i) => button(i?r:"Home",r)));
+      $("folderUp").disabled = result.parent === result.path;
+      filter.disabled = choose.disabled = false;
+      render();
+    } catch (e) {
+      if (dialog.open && ticket === serial) status.textContent = e.message;
+    }
+  }
+  $("folderTitle").textContent = "Choose folder · " + name;
+  $("folderRoots").replaceChildren(button("Home",""));
+  $("folderGo").onsubmit = e => { e.preventDefault(); load(path.value.trim()); };
+  $("folderUp").onclick = () => load(current.parent);
+  path.oninput = () => { ++serial; choose.disabled = true; status.textContent = "Press Go to open this path."; };
+  filter.oninput = render;
+  dialog.onclose = () => { ++serial; };
+  $("folderCancel").onclick = () => dialog.close();
+  choose.onclick = () => {
+    input.value = current.path;
+    $("settingsError").textContent = "";
+    dialog.close();
+  };
+  dialog.showModal();
+  load(input.value, true);
+}
+
 function locationRows() {
   $("locationRows").replaceChildren(...Object.entries(NAMES).map(([key, [name, hint]]) => {
     const row = document.createElement("div");
@@ -25,14 +86,7 @@ function locationRows() {
     input.value = view.locations[key];
     const browse = document.createElement("button");
     browse.type = "button"; browse.textContent = "Browse…";
-    browse.onclick = async () => {
-      browse.disabled = true;
-      try {
-        const { path } = await call("pick-folder", { title: "Choose the " + name + " folder", start: input.value });
-        if (path) input.value = path;
-      } catch (e) { $("settingsError").textContent = e.message; }
-      finally { browse.disabled = false; }
-    };
+    browse.onclick = () => chooseFolder(input, name);
     const open = document.createElement("button");
     open.type = "button"; open.textContent = "Open";
     open.onclick = () => call("open-folder", { key }).catch((e) => ($("settingsError").textContent = e.message));

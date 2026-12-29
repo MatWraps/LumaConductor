@@ -143,40 +143,44 @@ def update_settings(req):
     return settings_view()
 
 
-def pick_folder(title="Choose a folder", start=""):
-    """Native folder dialog on the desktop running LumaConductor."""
-    title = re.sub(r"[^\w .,()-]", "", str(title))[:80] or "Choose a folder"
+def browse_folders(req):
+    """List directories for the same-origin Settings dialog without opening another window."""
+    home = Path.home()
+    text = req.get("path") or str(home)
+    if not isinstance(text, str) or len(text) > 600:
+        raise ValueError("Use a full folder path.")
+    folder = Path(text).expanduser()
+    if not folder.is_absolute():
+        raise ValueError("Enter a full path or select a drive.")
+    if WINDOWS and folder.drive.startswith(chr(92)):
+        raise ValueError("Enter network paths directly in Settings.")
+    folder = Path(os.path.normpath(folder))
+    if req.get("initial"):
+        while not folder.is_dir() and folder.parent != folder:
+            folder = folder.parent
+        if not folder.is_dir():
+            folder = home
+    roots = [str(home)]
+    if WINDOWS:
+        import ctypes
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        roots.extend(chr(65+i) + ":" + os.sep for i in range(26) if mask & (1 << i))
+    else:
+        roots.append("/")
+        roots.extend(str(p) for p in map(Path, ("/Volumes", "/mnt", "/media")) if p.is_dir())
+    children = []
     try:
-        if WINDOWS:
-            start_ps = str(start).replace("'", "''")
-            script = (
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-                "Add-Type -AssemblyName System.Windows.Forms;"
-                "$f=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false};"
-                "$d=New-Object System.Windows.Forms.FolderBrowserDialog;"
-                f"$d.Description='{title}';$d.ShowNewFolderButton=$true;"
-                f"if('{start_ps}' -and (Test-Path '{start_ps}')){{$d.SelectedPath='{start_ps}'}};"
-                "if($d.ShowDialog($f) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}"
-            )
-            out = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script],
-                                 capture_output=True, timeout=600, creationflags=NO_WINDOW)
-            path = out.stdout.decode("utf-8", "replace").strip()
-        elif sys.platform == "darwin":
-            out = subprocess.run(["osascript", "-e",
-                                  f'POSIX path of (choose folder with prompt "{title}")'],
-                                 capture_output=True, timeout=600)
-            path = out.stdout.decode().strip()
-        else:
-            tool = shutil.which("zenity") or shutil.which("kdialog")
-            if not tool:
-                raise ValueError("No folder dialog available. Type the folder path instead.")
-            args = ([tool, "--file-selection", "--directory", "--title", title]
-                    if "zenity" in tool else [tool, "--getexistingdirectory", start or str(Path.home())])
-            out = subprocess.run(args, capture_output=True, timeout=600)
-            path = out.stdout.decode().strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError("The folder dialog could not open. Type the folder path instead.") from exc
-    return {"path": path}
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir():
+                        children.append(entry.name)
+                except OSError:
+                    continue
+    except OSError as exc:
+        raise ValueError("Cannot open this folder. Check access or choose another location.") from exc
+    return {"path": str(folder), "parent": str(folder.parent), "roots": roots,
+            "folders": sorted(children, key=str.casefold)}
 
 
 # --------------------------------------------------------------------------- pack

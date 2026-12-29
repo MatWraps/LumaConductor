@@ -10,6 +10,12 @@ Use a desktop browser such as Chrome or Edge. On Windows, the Start menu shortcu
 - **macOS** — Install [Python 3.10 or newer](https://www.python.org/downloads/macos/), unzip the download and open **Start LumaConductor.command**. This is a portable Python app without a signed Mac installer. To run from Terminal, open the extracted folder in Terminal and run `python3 prism.py`.
 - **Linux** — Check `python3 --version` for 3.10 or newer. Extract the tar.gz, open a terminal inside the LumaConductor folder and run `sh start.sh`. Use your distribution's Python 3 package if needed.
 
+## Choose a save location
+
+Open **Settings → Save locations → Browse**. Select a drive or Home, open a folder, then click **Use this folder**. Use **Up** for the parent folder or type an existing full path and press **Go**. Filter narrows the current list. Click **Save** in Settings to apply your changes. Cancel leaves your previous selection intact.
+
+For a new folder, type its full path directly in the Settings field and click Save. Changing a location leaves existing files where they are.
+
 ## Make a show in two minutes
 
 1. Leave **Demo neighborhood** and **Neon Drift** selected. The timeline starts empty so you can build by hand.

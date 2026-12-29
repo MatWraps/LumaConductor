@@ -128,6 +128,17 @@
   border-radius: 8px;
   padding: 6px 10px;
 }
+#folderDialog { width:min(680px,92vw); max-height:90vh; overflow:auto; }
+#folderDialog .row { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; }
+#folderRoots button { padding:6px 11px; }
+#folderPath { flex:1; min-width:120px; font-family:Consolas,monospace; }
+#folderFilter { width:100%; box-sizing:border-box; }
+#folderItems { margin-top:10px; height:clamp(125px,34vh,380px); overflow:auto;
+  border:1px solid var(--line); border-radius:9px; }
+#folderItems button { display:block; width:100%; text-align:left; overflow-wrap:anywhere;
+  background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; }
+#folderItems button::before { content:"›"; color:var(--accent,#5fe5cc); margin-right:12px; }
+#folderItems button:hover, #folderItems button:focus-visible { background:#364661; }
 .locationRow {
   display: grid;
   grid-template-columns: 1fr;

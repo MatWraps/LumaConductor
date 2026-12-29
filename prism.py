@@ -458,7 +458,7 @@ def palette_favorites(request, path):
 
 DEEP_JSON = {
     "/settings": lambda r: deep.update_settings(r) if r else deep.settings_view(),
-    "/pick-folder": lambda r: deep.pick_folder(r.get("title", ""), r.get("start", "")),
+    "/folders": deep.browse_folders,
     "/open-folder": lambda r: deep.open_folder(r.get("key")),
     "/pack/status": lambda r: deep.pack_status(),
     "/pack/install": deep.install_pack,

@@ -2,17 +2,17 @@
 
 Turn a song or silent animation into an editable xLights show. Import your layout, generate three takes and tune the timing, colors and movement on your own computer.
 
-[What’s new in 4.0.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
+[4.0.1 folder browser fix](docs/Release-4.0.1.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
 
 ![LumaConductor 4 running the included demo with the AI sidebar and timeline](preview.png)
 
-## Download 4.0.0
+## Download 4.0.1
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.0/LumaConductor-4.0.0-Setup.exe) | Includes Python, unsigned installer |
-| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.0/LumaConductor-4.0.0-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
-| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.0/LumaConductor-4.0.0-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
+| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.1/LumaConductor-4.0.1-Setup.exe) | Includes Python, unsigned installer |
+| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.1/LumaConductor-4.0.1-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
+| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.1/LumaConductor-4.0.1-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
 
 [Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-4.0.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
 

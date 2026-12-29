@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>LumaConductor 4.0.0 · Auto Generate</title>
+    <title>LumaConductor 4.0.1 · Auto Generate</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
@@ -24,7 +24,7 @@
         >
           <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
           <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
-        >LumaConductor <small>4.0.0</small>
+        >LumaConductor <small>4.0.1</small>
       </div>
       <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
         >User guide ↗</a
@@ -1151,6 +1151,23 @@
         <div class="grow"></div>
         <button id="settingsCancel">Cancel</button>
         <button id="settingsSave" class="primary">Save</button>
+      </div>
+    </dialog>
+    <dialog id="folderDialog" aria-labelledby="folderTitle">
+      <h2 id="folderTitle">Choose a folder</h2>
+      <div id="folderRoots" class="row"></div>
+      <form id="folderGo" class="row">
+        <button type="button" id="folderUp">↑ Up</button>
+        <input id="folderPath" aria-label="Folder path" autocomplete="off" spellcheck="false">
+        <button type="submit">Go</button>
+      </form>
+      <input id="folderFilter" placeholder="Filter folders" aria-label="Filter folders" autocomplete="off">
+      <div id="folderItems" aria-label="Subfolders"></div>
+      <p id="folderStatus" class="muted" role="status"></p>
+      <div class="row">
+        <div class="grow"></div>
+        <button id="folderCancel">Cancel</button>
+        <button id="folderChoose" class="primary">Use this folder</button>
       </div>
     </dialog>
     <dialog id="updateDialog">

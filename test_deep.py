@@ -13,6 +13,26 @@ import version
 from prism import timing_tracks
 
 
+class FolderBrowserTest(unittest.TestCase):
+    def test_folder_listing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for name in ("Zed", "Apostrophe’s [lights]"):
+                (base / name).mkdir()
+            (base / "song.mp3").touch()
+            result = svc.browse_folders({"path": str(base / "missing"), "initial": True})
+            self.assertEqual(result["path"], str(base))
+            self.assertEqual(result["folders"], ["Apostrophe’s [lights]", "Zed"])
+            self.assertEqual(result["parent"], str(base.parent))
+            self.assertFalse((base / "missing").exists())
+            with self.assertRaises(ValueError):
+                svc.browse_folders({"path": str(base / "song.mp3")})
+
+    def test_relative_path(self):
+        with self.assertRaises(ValueError):
+            svc.browse_folders({"path": "relative"})
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
