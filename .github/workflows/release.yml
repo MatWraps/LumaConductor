@@ -1,0 +1,57 @@
+name: Draft release
+# Pushing a version tag builds the downloads and attaches them to a draft.
+# Review the draft on GitHub, then publish it by hand.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            files: LumaConductor-*-Setup.exe
+          - os: ubuntu-latest
+            files: |
+              LumaConductor-*-macOS.zip
+              LumaConductor-*-Linux.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest
+      - run: python build_portable.py
+      - if: runner.os == 'Windows'
+        run: python build_windows.py
+      - run: python check_packages.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          grep -q "VERSION = \"$version\"" version.py
+          cp docs/LumaConductor-4.0.0-Quick-Start.pdf docs/LumaConductor-4.0.0-User-Guide.pdf files/
+          (cd files && sha256sum LumaConductor-* > SHA256SUMS.txt)
+          tail -n +3 "docs/Release-$version.md" > notes.md
+          gh release create "$TAG" files/* --draft --verify-tag --title "LumaConductor $version" --notes-file notes.md
