@@ -2047,3 +2047,19 @@ header,
 }
 
 #send[hidden] { display: none !important; }
+#skipNotice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid #c98a2b;
+  border-radius: 12px;
+  background: #2b2010;
+  color: #ffdca3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#skipNotice[hidden] { display: none; }
+#skipText { flex: 1; overflow-wrap: anywhere; }
+#skipNotice button { flex: none; }

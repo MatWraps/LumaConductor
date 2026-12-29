@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -44,6 +45,49 @@ class Base(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         svc._update_cache.update(at=0, value=None)
+
+
+class BackgroundInstallTest(Base):
+    def test_reopened_window_follows_install(self):
+        pack = svc._pack()
+        pack.mkdir(parents=True)
+        svc._marker(pack).write_text(json.dumps({"progress": 0.4, "message": "Installing"}))
+        with patch.object(svc, "_gpu", return_value=None):
+            state = svc.pack_status()["install"]
+            self.assertTrue(state["running"])
+            self.assertEqual(state["progress"], 0.4)
+        with self.assertRaisesRegex(ValueError, "Another"):
+            svc.install_pack({})
+        os.utime(svc._marker(pack), (1, 1))
+        self.assertIsNone(svc._other_install(pack))
+
+    def test_marker_is_removed(self):
+        pack = svc._pack()
+        with patch.object(svc, "_get_uv", side_effect=RuntimeError("offline")):
+            svc.INSTALL.update(running=True, log=[])
+            svc._install(pack, True)
+        self.assertFalse(svc.busy())
+        self.assertFalse(svc._marker(pack).exists())
+        self.assertEqual(svc.INSTALL["error"], "offline")
+
+
+class GraphicsFallbackTest(unittest.TestCase):
+    def test_retry_on_processor(self):
+        import deep_analyze
+        seen = []
+
+        def job(device):
+            seen.append(device)
+            if device == "cuda":
+                raise RuntimeError("no kernel image is available")
+            return "stems"
+
+        with patch.object(deep_analyze, "note") as note:
+            self.assertEqual(deep_analyze.with_processor(job, "cuda", "Separation"), "stems")
+            self.assertEqual(seen, ["cuda", "cpu"])
+            note.assert_called_once()
+        with self.assertRaises(RuntimeError):
+            deep_analyze.with_processor(lambda d: job("cuda"), "cpu", "Separation")
 
 
 class VersionTest(unittest.TestCase):

@@ -39,11 +39,11 @@ def check(folder):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        with zipfile.ZipFile("LumaConductor-4.0.1-macOS.zip") as z:
+        with zipfile.ZipFile("LumaConductor-4.0.2-macOS.zip") as z:
             assert z.testzip() is None
             assert (z.getinfo("LumaConductor/Start LumaConductor.command").external_attr >> 16) & 0o111
             z.extractall(root / "mac")
-        with tarfile.open("LumaConductor-4.0.1-Linux.tar.gz") as t:
+        with tarfile.open("LumaConductor-4.0.2-Linux.tar.gz") as t:
             assert t.getmember("LumaConductor/start.sh").mode & 0o111
             t.extractall(root / "linux", filter="data")
         for platform in ("mac", "linux"):
@@ -51,7 +51,7 @@ if __name__ == "__main__":
             if os.name == "nt" or (sys.platform == "darwin") == (platform == "mac"):
                 check(folder)
         if os.name == "nt":
-            exe = Path("LumaConductor-4.0.1-Setup.exe").resolve()
+            exe = Path("LumaConductor-4.0.2-Setup.exe").resolve()
             subprocess.run([str(exe), "--extract", str(root / "win")], check=True, timeout=45)
             check(root / "win")
     print("Package smoke tests passed.")

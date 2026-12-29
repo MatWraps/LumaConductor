@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parent
 LIBRARY = Path.home() / "LumaConductor Library"
 SETTINGS = LIBRARY / "settings.json"
 ANALYZER = ROOT / "deep_analyze.py"
+PINS = ROOT / "analysis-pins.txt"
+BEAT_THIS = "https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c.zip"
 ANALYSIS_VERSION = 1
 WINDOWS = os.name == "nt"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -218,6 +220,46 @@ def _gpu():
 INSTALL = {"running": False, "progress": 0.0, "message": "", "error": "", "log": []}
 
 
+def busy():
+    """True while an install or analysis must outlive the editor tab."""
+    return bool(INSTALL["running"] or JOB.get("running"))
+
+
+def _marker(pack):
+    return pack / "installing.json"
+
+
+def _other_install(pack):
+    """Progress of an install that another LumaConductor window is running, if any."""
+    if INSTALL["running"]:
+        return None
+    path = _marker(pack)
+    try:
+        if time.time() - path.stat().st_mtime > 45:
+            return None
+        data = json.loads(path.read_text(encoding="utf8"))
+        return {"running": True, "progress": float(data["progress"]),
+                "message": str(data["message"]), "error": ""}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _announce(pack, done):
+    """Let a reopened window follow this install instead of starting a second one."""
+    path = _marker(pack)
+    tmp = path.with_suffix(".tmp")
+    while True:
+        try:
+            tmp.write_text(json.dumps({k: INSTALL[k] for k in ("progress", "message")}),
+                           encoding="utf8")
+            tmp.replace(path)
+        except OSError:
+            pass
+        if done.wait(5):
+            break
+    path.unlink(missing_ok=True)
+
+
 def pack_status():
     pack = _pack()
     info = {}
@@ -234,7 +276,8 @@ def pack_status():
         "variant": info.get("variant"),
         "gpu": gpu,
         "download": "about 3 GB" if gpu and gpu.startswith("nvidia") else "about 1.2 GB",
-        "install": {k: INSTALL[k] for k in ("running", "progress", "message", "error")},
+        "install": _other_install(pack)
+        or {k: INSTALL[k] for k in ("running", "progress", "message", "error")},
         "job": job_status(),
     }
 
@@ -297,8 +340,11 @@ def _get_uv(pack):
 
 
 def _install(pack, force_cpu):
+    done, announcer = threading.Event(), None
     try:
         pack.mkdir(parents=True, exist_ok=True)
+        announcer = threading.Thread(target=_announce, args=(pack, done), daemon=True)
+        announcer.start()
         (pack / "pack.json").unlink(missing_ok=True)
         env = dict(os.environ, UV_CACHE_DIR=str(pack / "cache"),
                    UV_PYTHON_INSTALL_DIR=str(pack / "python"), PYTHONNOUSERSITE="1",
@@ -329,7 +375,7 @@ def _install(pack, force_cpu):
                  "PyTorch install")
         # Keep the PyTorch build chosen above; later installs must not replace it.
         pins = pack / "constraints.txt"
-        pins.write_text("\n".join(torch) + "\n", encoding="utf8")
+        pins.write_text("\n".join(torch) + "\n" + PINS.read_text(encoding="utf8"), encoding="utf8")
         step(0.55, "Installing audio analysis tools")
         _run([uv, "pip", "install", "--python", py, "-c", pins, "numpy<2.3", "scipy", "librosa>=0.10.2",
               "soundfile", "av", "faster-whisper>=1.0", "einops", "soxr",
@@ -347,7 +393,7 @@ def _install(pack, force_cpu):
         step(0.76, "Installing beat and downbeat tracking")
         try:
             _run([uv, "pip", "install", "--python", py, "-c", pins,
-                  "beat_this @ https://github.com/CPJKU/beat_this/archive/main.zip"], env,
+                  "beat_this @ " + BEAT_THIS], env,
                  "Beat tracker install")
         except RuntimeError:
             _log("Beat This! could not be installed. Classic beat tracking will be used.")
@@ -371,6 +417,9 @@ def _install(pack, force_cpu):
         INSTALL.update(error=str(exc) or type(exc).__name__)
         _log("ERROR " + repr(exc))
     finally:
+        done.set()
+        if announcer:
+            announcer.join(10)
         INSTALL["running"] = False
 
 
@@ -381,6 +430,8 @@ def install_pack(req):
         if JOB.get("running"):
             raise ValueError("Wait for the current analysis to finish.")
         pack = _pack()
+        if _other_install(pack):
+            raise ValueError("Another LumaConductor window is installing the Analysis Pack.")
         probe = pack
         while not probe.exists() and probe.parent != probe:
             probe = probe.parent
@@ -395,13 +446,13 @@ def install_pack(req):
 
 def remove_pack():
     pack = _pack()
-    if INSTALL["running"] or JOB.get("running"):
+    if busy() or _other_install(pack):
         raise ValueError("Wait for the current task to finish.")
     if not (pack / "pack.json").exists() and not (pack / "constraints.txt").exists():
         raise ValueError("No Analysis Pack found in that folder.")
     # Only remove what the installer created, never other files the user keeps there.
     for name in ("env", "python", "cache", "models", "bin", "pack.json", "install.log",
-                 "constraints.txt"):
+                 "constraints.txt", "installing.json"):
         target = pack / name
         if target.is_dir():
             shutil.rmtree(target, ignore_errors=True)

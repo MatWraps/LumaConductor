@@ -6,6 +6,7 @@ import { megaNames, megaPattern } from "./mega.js";
 import { level, defaults, fitFade } from "./fades.js";
 import { savedView, rotate3 } from "./conductor.js";
 import { hitBoost } from "./motion.js";
+import { propPoints } from "./props.js";
 
 const TAU = Math.PI * 2,
   sin = Math.sin,
@@ -206,9 +207,15 @@ function parseLayout(text) {
         sx = num("ScaleX", 1),
         sy = num("ScaleY", 1);
       let pts = [],
-        role = "Outline";
+        role = "Outline",
+        placed = false;
       let grid = null;
-      if (/^(Tree( |$)|Vert Matrix|Horiz Matrix|Matrix)/i.test(type)) {
+      const ready = propPoints(type, a);
+      if (ready) {
+        pts = ready.points;
+        role = ready.role;
+        placed = ready.placed;
+      } else if (/^(Tree( |$)|Vert Matrix|Horiz Matrix|Matrix)/i.test(type)) {
         const strings = num("NumStrings", num("Strings", num("parm1"))),
           length = num("NodesPerString", num("parm2"));
         const folds = num(
@@ -237,7 +244,7 @@ function parseLayout(text) {
           corner:
             (a("StartSide") === "T" ? "T" : "B") +
             (a("Dir") === "R" ? "R" : "L"),
-          snake: folds > 1,
+          snake: folds > 1 && a("NoZig") !== "true",
           folds,
           reverse: false,
         };
@@ -373,7 +380,7 @@ function parseLayout(text) {
         }
       } else throw Error(type || "Unknown model type");
       if (!pts.length) throw Error("No active pixels");
-      if (type !== "Poly Line" && type !== "Single Line") {
+      if (type !== "Poly Line" && type !== "Single Line" && !placed) {
         for (const p of pts) {
           const q = rotate3(
             [p.x - x, p.y - y, p.z - z],
@@ -411,7 +418,7 @@ function parseLayout(text) {
   }
   if (!models.length)
     throw Error(
-      "No supported RGB models. Select a layout with Single Line, Poly Line or Custom props.",
+      "No supported RGB models. Check that the layout has pixel props with RGB nodes.",
     );
   if (!models.some((m) => m.enabled)) models.forEach((m) => (m.enabled = true));
   return { models, skipped, view, group };

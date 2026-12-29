@@ -15,7 +15,7 @@ URL = "https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip"
 SHA256 = "76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0"
 ASSETS = (
     "prism.py", "reference.py", "stage.js", "stage-ui.js",
-    "version.py", "analysis_service.py", "deep_analyze.py",
+    "version.py", "analysis_service.py", "deep_analyze.py", "analysis-pins.txt", "props.js",
     "composer.js", "composer.css", "deep-core.js", "deep.js", "rules-core.js", "rules.js", "settings.js", "deep.css",
     "assistant.css", "assistant.js", "assistant.py", "planner.js",
     "director.js", "acoustics.js", "sound-cues.js", "speech_local.py",
@@ -69,7 +69,7 @@ def build():
     compiler = (
         Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     )
-    output = Path.cwd() / "LumaConductor-4.0.1-Setup.exe"
+    output = Path.cwd() / "LumaConductor-4.0.2-Setup.exe"
     with tempfile.TemporaryDirectory() as temp:
         archive = Path(temp) / "bundle.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:

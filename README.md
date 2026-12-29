@@ -2,17 +2,17 @@
 
 Turn a song or silent animation into an editable xLights show. Import your layout, generate three takes and tune the timing, colors and movement on your own computer.
 
-[4.0.1 folder browser fix](docs/Release-4.0.1.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
+[What’s new in 4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
 
 ![LumaConductor 4 running the included demo with the AI sidebar and timeline](preview.png)
 
-## Download 4.0.1
+## Download
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.1/LumaConductor-4.0.1-Setup.exe) | Includes Python, unsigned installer |
-| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.1/LumaConductor-4.0.1-macOS.zip) | Python 3.10+, open Start LumaConductor.command |
-| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/download/v4.0.1/LumaConductor-4.0.1-Linux.tar.gz) | Python 3.10+, run `sh start.sh` after extraction |
+| Windows x64 | [Setup.exe](https://github.com/MatWraps/LumaConductor/releases/latest) | Includes Python, unsigned installer |
+| macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/latest) | Python 3.10+, open Start LumaConductor.command |
+| Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/latest) | Python 3.10+, run `sh start.sh` after extraction |
 
 [Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-4.0.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
 
@@ -67,7 +67,7 @@ Project snapshots and exports can include music, layout information and personal
 
 ## Limits
 
-Supports RGB Single Line, Poly Line, Custom (including compressed or sparse grids), standard Tree 180/360 and horizontal/vertical matrices. Custom snowflakes and other coro designs are classified by name and can be reassigned. Shadow models are skipped. Layout geometry approximates world positions, tree dimensions, depth, curved paths and rotations. Specialized strand patterns, groups, submodels and other native model types are outside this version. Glow is decorative. The demo star field is hidden for real layouts. Export renders all enabled nodes.
+Supports RGB Single Line, Poly Line, Custom (including compressed or sparse grids), standard Tree 180/360, horizontal/vertical matrices, Arches, Candy Canes, Icicles, Window Frames, Stars, Spinners, Circles, Wreaths and Spheres. After an import, a notice names any props that were left out. Custom snowflakes and other coro designs are classified by name and can be reassigned. Shadow models are skipped. Layout geometry approximates world positions, tree dimensions, depth, curved paths and rotations. Specialized strand patterns, groups, submodels and other native model types are outside this version. Glow is decorative. The demo star field is hidden for real layouts. Export renders all enabled nodes.
 
 Audio limits are 150 MB and 30 minutes. Layout limits are 32 MB and 100,000 active nodes. Export caps the base at 1,000 models, 1,000 scenes and 50,000 model-scene combinations. Use longer scenes for long songs. Test brightness and rapid changes before running a display.
 

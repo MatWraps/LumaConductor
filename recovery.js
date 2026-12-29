@@ -1,5 +1,6 @@
 import { validateDesign, $, post, info, stop } from "./app.js";
 import { session } from "./session.js";
+import { PROP_TYPES } from "./props.js";
 import { saveDesign, restoreDesign } from "./studio.js";
 import { same } from "./selection.js";
 import { validateTrack } from "./timeline.js";
@@ -125,7 +126,10 @@ function sameInputs(data) {
     ms
       .map((m) => JSON.stringify([m.name, m.type, m.nodes ?? m.points?.length]))
       .sort();
-  return same(keys(data.takes[0].models), keys(session.layout.models));
+  // Older autosaves do not list props that earlier versions could not import.
+  const saved = keys(data.takes[0].models), current = keys(session.layout.models);
+  const added = new Set(keys(session.layout.models.filter((m) => PROP_TYPES.includes(m.type))));
+  return same(saved, current.filter((k) => saved.includes(k) || !added.has(k)));
 }
 function setupRecovery() {
   newSession();

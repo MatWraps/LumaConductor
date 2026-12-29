@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from prism import Project
 
@@ -12,12 +13,38 @@ class WindowlessTest(unittest.TestCase):
         from prism import LocalServer, Handler
         with LocalServer(("127.0.0.1", 0), Handler) as server:
             start = server.last_seen
-            self.assertFalse(server.idle(start + 30))
+
+            def idle(seconds):
+                server.last_check = start + seconds - 1
+                return server.idle(start + seconds)
+
+            self.assertFalse(idle(30))
             server.tabs[b"other"] = start
-            self.assertFalse(server.idle(start + 120))
-            self.assertTrue(server.idle(start + 3601))
+            self.assertFalse(idle(120))
+            self.assertFalse(idle(3 * 3600))
+            self.assertTrue(idle(12 * 3600 + 1))
             server.tabs.clear()
-            self.assertTrue(server.idle(start + 120))
+            self.assertTrue(idle(120))
+
+    def test_sleep_keeps_open_tab(self):
+        from prism import LocalServer, Handler
+        with LocalServer(("127.0.0.1", 0), Handler) as server:
+            start = server.last_seen
+            server.tabs[b"tab"] = start
+            self.assertFalse(server.idle(start + 20 * 3600))
+            self.assertFalse(server.idle(start + 20 * 3600 + 100))
+
+    def test_background_work_keeps_running(self):
+        import prism
+        for state in (prism.deep.INSTALL, prism.deep.JOB):
+            with prism.LocalServer(("127.0.0.1", 0), prism.Handler) as server:
+                server.background = True
+                with patch.dict(state, running=True), patch.object(server, "idle", return_value=True):
+                    server.service_actions()
+                    self.assertTrue(server.background)
+                with patch.object(server, "idle", return_value=True), patch.object(server, "shutdown"):
+                    server.service_actions()
+                    self.assertFalse(server.background)
 
 
 class ExportTest(unittest.TestCase):

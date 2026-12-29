@@ -37,6 +37,7 @@ ASSETS = {
     "test_engine.html",
     "main.js",
     "session.js",
+    "props.js",
     "tempo.js",
     "colors.js",
     "picker.js",
@@ -63,6 +64,7 @@ LOCK = threading.Lock()
 HANDOFF = threading.Lock()
 JOBS = {}
 STEP = 25
+TAB_LIMIT = 12 * 3600  # Browsers can suspend a background tab for hours.
 RECOVERY = RecoveryStore(Path.home() / "LumaConductor Library" / "Autosave")
 
 
@@ -677,16 +679,24 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         self.tabs = {}
         self.session_lock = threading.Lock()
-        self.last_seen = time.monotonic()
+        self.last_seen = self.last_check = time.monotonic()
         self.background = False
         super().__init__(*args, **kwargs)
 
     def idle(self, now):
         with self.session_lock:
-            # Allow refreshes, sleeping tabs and crashes without keeping
+            # Checks run about twice a second. A long gap means the computer slept,
+            # so do not count that time against tabs that are still open.
+            gap = now - self.last_check
+            self.last_check = now
+            if gap > 30:
+                self.last_seen += gap
+                for tab in self.tabs:
+                    self.tabs[tab] += gap
+            # Allow refreshes, suspended tabs and crashes without keeping
             # abandoned Windows helpers running indefinitely.
             return now - self.last_seen > 90 and all(
-                now - seen > 3600 for seen in self.tabs.values()
+                now - seen > TAB_LIMIT for seen in self.tabs.values()
             )
 
     def service_actions(self):
@@ -705,7 +715,8 @@ class LocalServer(ThreadingHTTPServer):
                             job.abort()
                         except OSError:
                             pass
-            if self.background and not JOBS and self.idle(time.monotonic()):
+            idle = self.idle(time.monotonic())
+            if self.background and idle and not JOBS and not deep.busy():
                 self.background = False
                 threading.Thread(target=self.shutdown, daemon=True).start()
         finally:

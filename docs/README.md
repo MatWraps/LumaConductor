@@ -1,5 +1,6 @@
 # LumaConductor 4 guides
 
+- [What’s new in 4.0.2](Release-4.0.2.md)
 - [Release notes and upgrade advice](Release-4.md)
 - [Auto Generate and reference styles](Auto-Generate-4.md)
 - [Deep Analysis setup](Deep-Analysis.md)

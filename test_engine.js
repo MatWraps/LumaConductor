@@ -35,7 +35,7 @@ const layout = parseLayout(
     '<model name="Pole" DisplayAs="Custom" CustomWidth="2" CustomHeight="2" CustomModel="2,4;1,5"/>' +
     '<model name="Tree" DisplayAs="Custom" CustomWidth="3" CustomHeight="2" Depth="3" CustomModelCompressed="2,1,0,1;1,0,1,1;"/>' +
     '<model name="Mirror" ShadowModelFor="Tree" DisplayAs="Custom"/>' +
-    '<model name="Other" DisplayAs="Arches"/></models></xrgb>',
+    '<model name="Other" DisplayAs="Cube"/></models></xrgb>',
 );
 assert(layout.skipped.length === 2, "skipped models");
 assert(prepare(layout.models).pts.length === 10, "active pixels");
@@ -45,6 +45,30 @@ assert(
   "serpentine and gaps",
 );
 assert(layout.models[2].points[1].u === -1, "cone projection");
+const props = parseLayout(
+  '<xrgb><models>' +
+    '<model name="Arch" DisplayAs="Arches" NumArches="2" NodesPerArch="5" X2="100"/>' +
+    '<model name="Old arch" DisplayAs="Arches" parm1="1" parm2="5" parm3="1" X2="-100"/>' +
+    '<model name="Cane" DisplayAs="Candy Canes" NumCanes="2" NodesPerCane="18" X2="60"/>' +
+    '<model name="Ice" DisplayAs="Icicles" NumStrings="1" NodesPerString="16" DropPattern="3,4,5,4" X2="90"/>' +
+    '<model name="Win" DisplayAs="Window Frame" TopNodes="4" SideNodes="3" BottomNodes="4" StartSide="B" Dir="L" Rotation="CW"/>' +
+    '<model name="Topper" DisplayAs="Star" NumStrings="1" NodesPerString="50" StarPoints="5" StarStartLocation="Top Ctr-CW"/>' +
+    '<model name="Spin" DisplayAs="Spinner" NumStrings="1" NodesPerArm="4" ArmsPerString="3"/>' +
+    '<model name="Ring" DisplayAs="Circle" NumStrings="1" NodesPerString="30" LayerSizes="10,20"/>' +
+    '<model name="Wreath" DisplayAs="Wreath" NumStrings="1" NodesPerString="20"/>' +
+    '<model name="Ball" DisplayAs="Sphere" NumStrings="4" NodesPerString="10"/></models></xrgb>',
+);
+assert(!props.skipped.length, "ready-made props import: " + props.skipped.join());
+const [arch, oldArch, cane, ice, win, topper, , ring] = props.models.map((m) => m.points);
+assert(props.models.map((m) => m.points.length).join() === "10,5,36,16,14,50,12,30,20,40", "prop pixel counts");
+assert(props.models.map((m) => m.role).join() === "Outline,Outline,Coro,Outline,Outline,Coro,Coro,Coro,Coro,Coro", "prop roles");
+assert(arch[2].y > arch[0].y && arch[5].x > arch[4].x, "arches in order");
+assert(oldArch[0].x > oldArch[4].x && oldArch[2].y > 0, "arch drawn right to left stays upright");
+assert(cane[11].y > cane[0].y && cane[17].x > cane[0].x, "cane hook");
+assert(ice[0].y > ice[2].y && ice[3].x > ice[2].x, "icicles hang down");
+assert(win[0].x < win[3].x && win[0].y < win[2].y && win[13].y === win[0].y, "window runs clockwise");
+assert(Math.max(...topper.map((p) => p.y)) === topper[0].y, "star starts at the tip");
+assert(Math.hypot(ring[0].x, ring[0].y) > Math.hypot(ring[25].x, ring[25].y), "outer circle first");
 const viewTest = parseLayout(
   '<xrgb><settings><LayoutMode3D value="1"/><previewWidth value="800"/><previewHeight value="400"/></settings>' +
     '<Viewpoints><DefaultCamera3D distance="-500" zoom="1" angleX="0" angleY="0"/></Viewpoints>' +
@@ -782,4 +806,4 @@ import {classify,resolvePulse,stagePalette,stageMotion,alignReturns,swellPeaks,b
   assert(phrase(stageMotion(95),18,1).speed>1,"active movement");
 }
 results.textContent =
-  "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, timing, gaps, layers, deep analysis, show rules and all " + fx.length + " effects";
+  "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, ready-made props, timing, gaps, layers, deep analysis, show rules and all " + fx.length + " effects";

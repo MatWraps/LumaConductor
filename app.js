@@ -266,6 +266,18 @@ function mapLayout() {
       : "") +
     "  ›";
   $("nodes").textContent = session.stage.pts.length.toLocaleString() + " nodes";
+  showSkipped();
+}
+// Say plainly which props will stay dark, instead of only counting them.
+function showSkipped() {
+  const names = session.layout.skipped, total = names.length + session.layout.models.length;
+  $("skipNotice").hidden = !names.length || session.layout.skipSeen;
+  if (!names.length) return;
+  const short = names.slice(0, 4).join(", ");
+  $("skipText").textContent =
+    names.length + " of " + total + (names.length === 1 ? " props was" : " props were") +
+    " not imported and will stay dark in this show: " +
+    short + (names.length > 4 ? " and " + (names.length - 4) + " more" : "") + ".";
 }
 function manage() {
   $("groups").textContent = groupSummary(session.layout.models);
@@ -1056,11 +1068,15 @@ export function startApp() {
     setPreviewLift();
     if (!session.playing) draw();
   };
+  $("skipReview").onclick = manage;
+  $("skipHide").onclick = () => {
+    session.layout.skipSeen = true;
+    $("skipNotice").hidden = true;
+  };
   loadFile("layout", "xml", async (file) => {
     if (file.size > 32000000) throw Error("Layout must be smaller than 32 MB.");
     const xml = await file.text();
     useLayout({ ...parseLayout(xml), xml }, null, file.name);
-    info("Review model roles and skipped props in Models.");
     draw();
   });
   loadFile("song", "music", async (file) => {

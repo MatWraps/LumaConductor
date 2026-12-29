@@ -69,13 +69,44 @@ def mono(x):
 
 # --------------------------------------------------------------------------- device
 
+def cuda_works(torch):
+    """A card can be visible yet too new for this PyTorch build, so run a small real job."""
+    try:
+        with torch.no_grad():
+            layer = torch.nn.Conv1d(1, 4, 3).to("cuda")
+            return bool(torch.isfinite(layer(torch.ones(1, 1, 64, device="cuda"))).all())
+    except Exception:
+        return False
+
+
+def with_processor(job, device, what):
+    """Run on the chosen device. If the graphics card fails, retry on the processor."""
+    try:
+        return job(device)
+    except Exception as exc:
+        if device != "cuda":
+            raise
+        note(f"{what} did not run on the graphics card ({type(exc).__name__}); "
+             "trying the processor. This takes longer.")
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
+    return job("cpu")
+
+
 def pick_device(choice):
     if choice in ("cpu", "cuda", "mps"):
         return choice
     try:
         import torch
         if torch.cuda.is_available():
-            return "cuda"
+            if cuda_works(torch):
+                return "cuda"
+            note("This graphics card is not supported by the installed audio engine; "
+                 "using the processor instead.")
+            return "cpu"
         if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
             return "mps"
     except Exception:
@@ -101,9 +132,13 @@ def separate(audio, device, use_ai=True):
         mean, std = ref.mean(), ref.std() + 1e-8
         wav = (wav - mean) / std
         dev = "cpu" if device == "mps" else device  # demucs on mps is unreliable
-        with torch.no_grad():
-            out = apply_model(model, wav[None], device=dev, shifts=1, split=True,
-                              overlap=0.25, progress=False)[0]
+
+        def split(where):
+            with torch.no_grad():
+                return apply_model(model, wav[None], device=where, shifts=1, split=True,
+                                   overlap=0.25, progress=False)[0]
+
+        out = with_processor(split, dev, "Instrument separation")
         out = out * std + mean
         stems = {name: out[i].cpu().numpy().astype(np.float32)
                  for i, name in enumerate(model.sources)}
@@ -873,7 +908,7 @@ def analyze(args):
 
     emit("beats", 0.42, "Finding beats, bars and downbeats")
     try:
-        beats, downbeats = beats_ai(y_mix, device)
+        beats, downbeats = with_processor(lambda d: beats_ai(y_mix, d), device, "Beat tracking")
         methods["beats"] = "beat-this"
         if len(beats) < 8:
             raise ValueError("too few beats")
@@ -959,7 +994,9 @@ def analyze(args):
     if args.lyrics != "off" and "vocals" in stems and vocal_spans:
         emit("lyrics", 0.84, "Listening for the words (English)")
         try:
-            words = lyrics(stems["vocals"], args.lyrics, device, vocal_spans, args.models)
+            words = with_processor(
+                lambda d: lyrics(stems["vocals"], args.lyrics, d, vocal_spans, args.models),
+                device, "Lyrics")
             methods["lyrics"] = "faster-whisper " + args.lyrics
         except Exception as exc:
             note(f"Lyrics skipped ({type(exc).__name__}: {exc}).")
