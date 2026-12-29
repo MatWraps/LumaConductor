@@ -1,6 +1,6 @@
-name: Draft release
-# Pushing a version tag builds the downloads and attaches them to a draft.
-# Review the draft on GitHub, then publish it by hand.
+name: Release downloads
+# Publishing a release on GitHub with a new version tag builds the downloads
+# and attaches them. Pushing only a tag prepares a draft to review instead.
 on:
   push:
     tags: ['v*']
@@ -34,7 +34,7 @@ jobs:
           name: release-${{ runner.os }}
           path: ${{ matrix.files }}
           if-no-files-found: error
-  draft:
+  attach:
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -54,4 +54,9 @@ jobs:
           cp docs/LumaConductor-4.0.0-Quick-Start.pdf docs/LumaConductor-4.0.0-User-Guide.pdf files/
           (cd files && sha256sum LumaConductor-* > SHA256SUMS.txt)
           tail -n +3 "docs/Release-$version.md" > notes.md
-          gh release create "$TAG" files/* --draft --verify-tag --title "LumaConductor $version" --notes-file notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --clobber
+            gh release edit "$TAG" --title "LumaConductor $version" --notes-file notes.md
+          else
+            gh release create "$TAG" files/* --draft --verify-tag --title "LumaConductor $version" --notes-file notes.md
+          fi
