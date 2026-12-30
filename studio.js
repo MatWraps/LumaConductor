@@ -1,3 +1,4 @@
+import { checkXlights } from "./settings.js";
 import { register, inspector } from "./workbench.js";
 import { restoreAnimation } from "./app.js";
 import { paletteMenu } from "./picker.js";
@@ -410,6 +411,8 @@ function commit(copy = false) {
 function modeNote() {
   if (!session.sendMode) {
     const fseq = $("mode").value === "fseq";
+    if (fseq && session.connection && !session.connection.installed)
+      checkXlights().then((found) => found && modeNote()).catch(() => {});
     $("create").disabled = fseq && !session.connection?.installed;
     $("create").textContent = fseq ? "Render FSEQ" : "Create sequence";
     if (!$("modes").hidden)
@@ -419,7 +422,9 @@ function modeNote() {
     if (fseq) {
       $("note").textContent = session.connection?.installed
         ? "Renders the exact preview with local xLights. Keeps the XSQ alongside the FSEQ."
-        : "Requires installed xLights and a linked layout. Choose Last show or Browse instead of offline XML.";
+        : session.connection
+        ? "xLights was not found. Open Settings, go to xLights, click Browse and choose xLights.exe."
+        : "Needs a linked layout. Use Layout > Choose show or Import last xLights show instead of offline XML.";
       return;
     }
   }

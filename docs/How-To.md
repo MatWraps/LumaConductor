@@ -16,6 +16,8 @@ Open **Settings → Save locations → Browse**. Select a drive or Home, open a 
 
 For a new folder, type its full path directly in the Settings field and click Save. Changing a location leaves existing files where they are.
 
+**xLights not found?** Open **Settings → xLights**. A green dot means LumaConductor found it. If not, click **Browse for xLights…** and choose xLights.exe in the folder where you installed xLights.
+
 ## Make a show in two minutes
 
 1. Leave **Demo neighborhood** and **Neon Drift** selected. The timeline starts empty so you can build by hand.

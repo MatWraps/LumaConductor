@@ -1111,6 +1111,7 @@ async function sendProject(id, path) {
 import { setupDirector, openDirector, addSparkleEnding, direct, scoreInstruments, alignCut } from "./director.js";
 
 import { activeRule } from "./rules.js";
+import { findXlights } from "./settings.js";
 function setupConductor() {
   setupDirector();
   workspace=setupComposer({
@@ -1137,7 +1138,7 @@ function setupConductor() {
     $("connect").close();
     $("xml").click();
   };
-  $("send").onclick = () => {
+  $("send").onclick = async () => {
     if (!session.connection) {
       $("layout").click();
       $("connection").textContent =
@@ -1145,8 +1146,8 @@ function setupConductor() {
       return;
     }
     if (!session.connection.installed) {
-      info("xLights was not detected. Use Export for manual opening.");
-      return;
+      try { if (!(await findXlights())) return; }
+      catch (e) { return info(e.message); }
     }
     if (!session.song && !session.silent) {
       info("Choose your song before sending.");
@@ -1226,7 +1227,7 @@ function setupConductor() {
         $("mode").querySelector('option[value="fseq"]')?.remove();
       }
       $("lastShow").hidden = !s.saved;
-      $("browseShow").hidden = !s.installed && !s.saved;
+      $("browseShow").hidden = s.windows === false;
       if (session.demo && s.saved)
         $("linkStatus").textContent = "Demo · Import your xLights layout below";
     })

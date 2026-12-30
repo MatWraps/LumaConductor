@@ -19,6 +19,107 @@ class BridgeTest(unittest.TestCase):
             self.token = bridge.connect("last")["link"]
         self.addCleanup(bridge.LINKS.pop, self.token, None)
 
+    def finds(self, records, chosen="", env=None):
+        """installed() with a pretend registry; records maps a key ending to its value."""
+        def registry(root, path, name="", view=0):
+            if name == "DisplayName":
+                return "xLights version 2026.23"
+            return next((v for k, v in records.items() if path.endswith(k)), "")
+
+        fake = SimpleNamespace(KEY_WOW64_64KEY=1, KEY_WOW64_32KEY=2)
+        with (
+            patch.object(bridge, "WINDOWS", True),
+            patch.dict("sys.modules", winreg=fake),
+            patch.object(bridge, "registry", registry),
+            patch.object(bridge, "subkeys", return_value=["Other", "xLights_is1"]),
+            patch.object(bridge.settings, "xlights_path", return_value=str(chosen)),
+            patch.dict(bridge.os.environ, env or {}, clear=True),
+        ):
+            return bridge.installed()
+
+    def program(self, folder):
+        path = self.folder / folder / "xLights.exe"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"")
+        return path
+
+    def test_finds_custom_installs(self):
+        exe = self.program("My Lights, 2026/xLights")
+        self.assertIsNone(self.finds({}))
+        for records in (
+            {"App Paths\\xLights.exe": f'"{exe}"'},
+            {"xLights_is1": str(exe.parent)},
+            {"open\\command": f'"{exe}" "%1"'},
+            {"UserChoice": "Mine", "Mine\\shell\\open\\command": f'"{exe}" "%1"'},
+            {".xsq": "xsq_auto_file", "xsq_auto_file\\shell\\open\\command": str(exe)},
+        ):
+            self.assertEqual(self.finds(records), exe)
+        for command, expected in (
+            (f'"{exe}.old" "%1"', None),
+            (f"{exe}.old", None),
+            ("xLights.exe", None),
+            (f'"{exe.parent / "other.exe"}" "{exe}"', None),
+            (f"{exe} %1", exe),
+        ):
+            self.assertEqual(self.finds({"open\\command": command}), expected)
+        # A record left behind by an old install must not hide the real one.
+        stale = str(self.folder / "gone")
+        self.assertEqual(
+            self.finds({"xLights_is1": stale, "open\\command": f'"{exe}" "%1"'}), exe
+        )
+        self.assertEqual(
+            self.finds({}, env={"ProgramFiles": str(exe.parent.parent)}), exe
+        )
+
+    def test_chosen_program_wins_and_falls_back(self):
+        mine, other = self.program("mine"), self.program("other")
+        records = {"xLights_is1": str(other.parent)}
+        self.assertEqual(self.finds(records, mine), mine)
+        mine.unlink()
+        self.assertEqual(self.finds(records, mine), other)
+        wrong = self.folder / "other.exe"
+        wrong.write_bytes(b"")
+        self.assertIsNone(self.finds({}, wrong))
+
+    def test_settings_choice(self):
+        exe = self.program("picked")
+        store = self.folder / "settings.json"
+        with (
+            patch.object(bridge.settings, "SETTINGS", store),
+            patch.object(bridge, "WINDOWS", True),
+            patch.object(bridge, "candidates", return_value=[]),
+            patch.object(bridge, "file_version", return_value="2026.23"),
+            patch.object(bridge, "pick", return_value=exe) as pick,
+        ):
+            self.assertEqual(bridge.program_status()["path"], "")
+            seen = bridge.program_status("browse")
+            self.assertEqual((seen["path"], seen["custom"]), (str(exe), True))
+            # Saving other settings keeps the choice; cancelling changes nothing.
+            bridge.settings.update_settings({"updates": {"check": False}})
+            pick.return_value = None
+            self.assertEqual(bridge.program_status("browse")["path"], str(exe))
+            pick.return_value = self.layout
+            with self.assertRaisesRegex(ValueError, "xLights.exe"):
+                bridge.program_status("browse")
+            self.assertEqual(bridge.installed(), exe)
+            exe.unlink()
+            self.assertEqual(bridge.program_status()["missing"], str(exe))
+            self.assertFalse(bridge.program_status("auto")["custom"])
+            with self.assertRaises(ValueError):
+                bridge.program_status("C:/evil.exe")
+
+    @unittest.skipUnless(bridge.WINDOWS, "Windows file picker")
+    def test_only_one_picker(self):
+        with bridge.PICKER:
+            with self.assertRaisesRegex(ValueError, "already open"):
+                bridge.pick("Choose xLights.exe", "xLights\0xLights.exe\0\0")
+
+    def test_missing_program_says_what_to_do(self):
+        job = SimpleNamespace(folder=self.folder)
+        with patch.object(bridge, "installed", return_value=None):
+            with self.assertRaisesRegex(ValueError, "Settings.*Browse"):
+                bridge.deliver(job, self.token)
+
     def test_hung_window_never_starts_playback(self):
         api = SimpleNamespace(IsHungAppWindow=lambda hwnd: True)
         process = SimpleNamespace(poll=lambda: None)

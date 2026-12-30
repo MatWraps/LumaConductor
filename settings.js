@@ -1,5 +1,6 @@
 // Settings: where files are saved, and update checks with a prompt at startup.
 import { $, info, post } from "./app.js";
+import { session } from "./session.js";
 
 const NAMES = {
   exports: ["Exports", "Sequences you export (XSQ, clips and the song copy)"],
@@ -101,6 +102,56 @@ function locationRows() {
   }));
 }
 
+function showXlights(x) {
+  const state = $("xlightsState");
+  if (session.connection) session.connection.installed = !!x.path;
+  state.className = x.path ? "found" : x.windows ? "lost" : "";
+  state.textContent = x.path ? "Found xLights" + (x.version ? " " + x.version : "")
+    : x.windows ? "xLights was not found on this computer."
+    : "Rendering with xLights needs Windows. Export the XSQ and open it in xLights.";
+  $("xlightsPath").textContent = x.missing && x.path
+      ? "The xLights you chose is missing: " + x.missing + ". Using " + x.path + " instead."
+    : x.missing ? "The xLights you chose is missing: " + x.missing + ". Browse again, or reconnect the drive it was on."
+    : x.path ? x.path + (x.custom ? " (chosen by you)" : "")
+    : x.windows ? "Click Browse and choose xLights.exe in the folder where you installed it." : "";
+  $("xlightsBrowse").hidden = $("xlightsHint").hidden = !x.windows;
+  $("xlightsAuto").hidden = !x.custom;
+}
+
+let picking = false;
+async function updateXlights(action) {
+  if (action === "browse") picking = true;
+  const buttons = [$("xlightsBrowse"), $("xlightsAuto")];
+  for (const b of buttons) b.disabled = true;
+  if (action === "browse") $("xlightsPath").textContent = "Choose xLights.exe in the Windows file picker.";
+  try {
+    showXlights(await call("xlights", { action }));
+    $("settingsError").textContent = "";
+  } catch (e) {
+    $("settingsError").textContent = e.message;
+    await call("xlights").then(showXlights).catch(() => {});
+  }
+  // Reopening Settings must not re-enable Browse while a picker is still open.
+  if (action === "browse") picking = false;
+  for (const b of buttons) b.disabled = picking;
+}
+
+// Looks again, in case xLights was installed or chosen after the show was linked.
+export async function checkXlights() {
+  const x = await call("xlights");
+  showXlights(x);
+  return !!x.path;
+}
+
+// Used by Send: opens Settings if xLights is still missing.
+export async function findXlights() {
+  if (await checkXlights()) return true;
+  await openSettings();
+  $("xlightsBrowse").scrollIntoView({ block: "center" });
+  $("xlightsBrowse").focus();
+  return false;
+}
+
 async function openSettings() {
   try { view = await call("settings"); }
   catch (e) { return info(e.message); }
@@ -110,6 +161,7 @@ async function openSettings() {
   $("settingsError").textContent = "";
   $("updateResult").textContent = "";
   $("settingsDialog").showModal();
+  await updateXlights("status");
 }
 
 async function saveSettings() {
@@ -160,6 +212,8 @@ export function setupSettings() {
   $("openSettings").onclick = openSettings;
   $("settingsCancel").onclick = () => $("settingsDialog").close();
   $("settingsSave").onclick = saveSettings;
+  $("xlightsBrowse").onclick = () => updateXlights("browse");
+  $("xlightsAuto").onclick = () => updateXlights("auto");
   $("updateNow").onclick = async () => {
     $("updateNow").disabled = true;
     const u = await checkNow(true);

@@ -5,15 +5,20 @@ from ctypes import wintypes as wt
 import hashlib
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
+import threading
 import time
 import xml.etree.ElementTree as ET
+
+import analysis_service as settings
 
 LAYOUT = "xlights_rgbeffects.xml"
 WINDOWS = os.name == "nt"
 LINKS = {}
 WINDOWS_OPENED = {}
+PICKER = threading.Lock()
 
 
 def preference(key, default=None):
@@ -28,30 +33,156 @@ def preference(key, default=None):
     return default
 
 
+NOT_FOUND = (
+    "LumaConductor cannot find xLights on this computer. Open Settings, go to xLights, "
+    "click Browse and choose xLights.exe. You can also export the XSQ and open it in xLights yourself."
+)
+
+
+def registry(root, path, name="", view=0):
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            getattr(winreg, root), path, 0, winreg.KEY_READ | view
+        ) as key:
+            value = winreg.QueryValueEx(key, name)[0]
+            return os.path.expandvars(value).strip() if isinstance(value, str) else ""
+    except OSError:
+        return ""
+
+
+def subkeys(root, path, view=0):
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            getattr(winreg, root), path, 0, winreg.KEY_READ | view
+        ) as key:
+            return [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
+    except OSError:
+        return []
+
+
+def program(command):
+    """'"D:\\xLights\\xLights.exe" "%1"' -> D:\\xLights\\xLights.exe"""
+    found = re.match(r'\s*(?:"([^"]+)"|(.+?\.exe)(?=\s|$))', command, re.IGNORECASE)
+    return (found[1] or found[2]) if found else ""
+
+
+def is_xlights(path):
+    try:
+        return (
+            path.is_absolute()
+            and path.name.casefold() == "xlights.exe"
+            and path.is_file()
+        )
+    except OSError:
+        return False
+
+
+def uninstall_records():
+    """(folder, version) for every xLights that Windows lists under installed apps."""
+    import winreg
+
+    base = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+    for root in ("HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER"):
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            for key in subkeys(root, base, view):
+                path = base + "\\" + key
+                name = registry(root, path, "DisplayName", view)
+                if name.casefold().startswith("xlights"):
+                    folder = registry(root, path, "InstallLocation", view).strip('"')
+                    yield folder, registry(root, path, "DisplayVersion", view)
+
+
+def openers():
+    """Programs Windows starts for .xsq files, including one picked with Open with."""
+    choice = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.xsq\UserChoice"
+    for name in (
+        registry("HKEY_CURRENT_USER", choice, "ProgId"),
+        registry("HKEY_CLASSES_ROOT", ".xsq"),
+        "xLights.Sequence",
+        r"Applications\xLights.exe",
+    ):
+        if name:
+            yield program(
+                registry("HKEY_CLASSES_ROOT", name + r"\shell\open\command")
+            )
+
+
+def candidates():
+    """Where xLights says it is, most reliable first. Its installer records the
+    chosen folder, so other drives and custom folders are found too."""
+    roots = ("HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER")
+    current = r"Software\Microsoft\Windows\CurrentVersion"
+    for root in roots:
+        yield program(registry(root, current + r"\App Paths\xLights.exe"))
+    for folder, _ in uninstall_records():
+        if folder:
+            yield str(Path(folder) / "xLights.exe")
+    yield from openers()
+    for env in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        if os.environ.get(env):
+            yield str(Path(os.environ[env]) / "xLights" / "xLights.exe")
+            yield str(Path(os.environ[env]) / "Programs" / "xLights" / "xLights.exe")
+
+
+def chosen():
+    """The program picked in Settings, even if it is missing right now."""
+    value = settings.xlights_path()
+    return Path(value) if value else None
+
+
 def installed():
     if not WINDOWS:
         return None
-    import winreg
+    own = chosen()
+    if own and is_xlights(own):
+        return own
+    return next((Path(p) for p in candidates() if p and is_xlights(Path(p))), None)
 
-    candidates = []
-    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+
+def file_version(path):
+    """The version its installer recorded for this folder. xLights.exe holds none."""
+    for folder, version in uninstall_records():
         try:
-            with winreg.OpenKey(
-                root, r"Software\Microsoft\Windows\CurrentVersion\App Paths\xLights.exe"
-            ) as key:
-                candidates.append(Path(winreg.QueryValueEx(key, "")[0].strip('"')))
+            if folder and Path(folder).samefile(path.parent):
+                return version
         except OSError:
             pass
-    for env in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
-        if env in os.environ:
-            candidates.append(Path(os.environ[env]) / "xLights" / "xLights.exe")
-    return next((p for p in candidates if p.is_file()), None)
+    return ""
 
 
-def browse():
+def program_status(action="status"):
+    """What Settings shows. Only the Windows file picker can set the program,
+    so a web page can never choose what gets started."""
+    if action == "browse":
+        path = pick("Choose xLights.exe", "xLights program\0xLights.exe\0\0")
+        if not path:
+            action = "status"
+        elif not is_xlights(path):
+            raise ValueError("Choose the file named xLights.exe in your xLights folder.")
+        else:
+            settings.set_xlights_path(str(path))
+    elif action == "auto":
+        settings.set_xlights_path(None)
+    elif action != "status":
+        raise ValueError("Unknown xLights action.")
+    exe, own = installed(), chosen()
+    return {
+        "windows": WINDOWS,
+        "path": str(exe) if exe else "",
+        "version": file_version(exe) if exe else "",
+        "custom": bool(own),
+        "missing": str(own) if own and own != exe else "",
+    }
+
+
+def pick(title, filters):
     """Native picker so the browser never controls server-side paths."""
     if not WINDOWS:
-        raise ValueError("Use XML import on this platform.")
+        raise ValueError("This needs Windows. Use XML import on this platform.")
 
     class Dialog(ctypes.Structure):
         _fields_ = [
@@ -83,14 +214,44 @@ def browse():
     dlg = Dialog()
     buf = ctypes.create_unicode_buffer(32768)
     dlg.size = ctypes.sizeof(dlg)
-    dlg.filters = "xLights show layout\0xlights_rgbeffects.xml\0\0"
+    dlg.filters = filters
     dlg.file = ctypes.cast(buf, wt.LPWSTR)
     dlg.capacity = len(buf)
-    dlg.title = "Choose the saved xLights show layout"
+    dlg.title = title
     dlg.flags = 0x1808 | 0x80000 | 0x10000000
-    if not ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(dlg)):
+    if not PICKER.acquire(blocking=False):
+        raise ValueError(
+            "A file picker is already open. Look behind this window or on the taskbar."
+        )
+    # An invisible always-on-top owner keeps the picker in front of the browser.
+    user32 = ctypes.WinDLL("user32")
+    user32.CreateWindowExW.restype = wt.HWND
+    user32.CreateWindowExW.argtypes = (
+        [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD]
+        + [ctypes.c_int] * 4
+        + [wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
+    )
+    user32.DestroyWindow.argtypes = [wt.HWND]
+    dlg.owner = user32.CreateWindowExW(
+        0x8, "STATIC", "", 0x80000000, 0, 0, 0, 0, None, None, None, None
+    )
+    try:
+        if not ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(dlg)):
+            return None
+        return Path(buf.value)
+    finally:
+        if dlg.owner:
+            user32.DestroyWindow(dlg.owner)
+        PICKER.release()
+
+
+def browse():
+    path = pick(
+        "Choose the saved xLights show layout",
+        "xLights show layout\0xlights_rgbeffects.xml\0\0",
+    )
+    if not path:
         raise ValueError("No show selected.")
-    path = Path(buf.value)
     if path.name.lower() != LAYOUT:
         raise ValueError("Choose xlights_rgbeffects.xml.")
     return path.parent
@@ -283,9 +444,7 @@ def deliver(job, token, play=False, prior=None):
     folder = linked(token)
     exe = installed()
     if not exe:
-        raise ValueError(
-            "Install xLights for Windows or open the exported XSQ manually."
-        )
+        raise ValueError(NOT_FOUND)
     if not getattr(job, "rendered", False):
         render(exe, folder, job)
         job.rendered = True

@@ -586,6 +586,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(
                     200, bridge.connect(req.get("action"), req.get("link"))
                 )
+            if self.path == "/xlights":
+                req = json.loads(data or b"{}")
+                return self.reply(
+                    200, bridge.program_status(req.get("action", "status"))
+                )
             if self.path == "/status":
                 return self.reply(
                     200,
@@ -616,9 +621,7 @@ class Handler(BaseHTTPRequestHandler):
                         folder = bridge.linked(job.link)
                         exe = bridge.installed()
                         if not exe:
-                            raise ValueError(
-                                "Install xLights for Windows to render FSEQ."
-                            )
+                            raise ValueError(bridge.NOT_FOUND)
                         result = {"path": str(bridge.render(exe, folder, job))}
                         bridge.linked(job.link)
                     else:

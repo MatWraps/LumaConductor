@@ -6,7 +6,7 @@ This release makes Deep Analysis hear drums and song sections better, and lets y
 
 - An AI drum model now finds kick, snare, hi-hats, cymbals and toms separately. Cymbals and Toms have their own rows and xLights timing tracks. Toms are the least reliable, so check them by ear.
 - An AI model now names verses, choruses, intros and outros.
-- Automatic accents in Auto Generate now follow the right instrument when a song has a deep analysis. Before, they could follow the nearest pitch range.
+- Automatic accents in Auto Generate now follow the right instrument when a song has a deep analysis. Before, snare accents followed the hi-hats, melody and vocal accents followed the snare, and bass accents followed the kick.
 - If the graphics card fails during these steps, the analysis continues on the processor.
 
 The two new models, about 15 MB in total, download once when an analysis first needs them. You do not need to reinstall the Analysis Pack. Songs you analyzed before still open. Choose **Analyze again** to use the new detection.

@@ -132,7 +132,9 @@ function setupWorkspaceModes(){
   window.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&filled&&!session.selected&&
       !document.querySelector("dialog[open],.highlighting")){
-      if(filled==="preview"||$("fixBar").hidden)fill(null);
+      // In a box you can type in, Esc only leaves the box.
+      if(e.target.matches?.("textarea,select,input:not([type=checkbox],[type=range])"))e.target.blur();
+      else if(filled==="preview"||$("fixBar").hidden)fill(null);
       else $("fixDone").click();   // the first Esc finishes correcting
     }
   },true);

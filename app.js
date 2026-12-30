@@ -958,7 +958,9 @@ async function create() {
       fseq = $("mode").value === "fseq";
     if (fseq && !session.connection?.installed)
       throw Error(
-        "Connect a saved show using Layout > Browse or Last show with xLights installed. XML-only import does not provide controller channels.",
+        session.connection
+          ? "xLights was not found. Open Settings, go to xLights, click Browse and choose xLights.exe."
+          : "Connect a saved show using Layout > Choose show or Import last xLights show. XML-only import does not provide controller channels.",
       );
     const named = ({ layers, ...s }) => ({
       ...s,

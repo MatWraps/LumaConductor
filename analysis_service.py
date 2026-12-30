@@ -89,6 +89,22 @@ def settings_view():
     }
 
 
+def xlights_path():
+    """The xLights.exe chosen in Settings, or an empty string to find it automatically."""
+    value = _read().get("xlights")
+    return value if isinstance(value, str) else ""
+
+
+def set_xlights_path(path):
+    with _lock:
+        data = _read()
+        if path:
+            data["xlights"] = path
+        else:
+            data.pop("xlights", None)
+        _write(data)
+
+
 def _valid_folder(text, key):
     if not isinstance(text, str) or not text.strip() or len(text) > 600:
         raise ValueError("Choose a folder.")

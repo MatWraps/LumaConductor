@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>LumaConductor 4.1.0 · Auto Generate</title>
+    <title>LumaConductor 4.1.1 · Auto Generate</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
@@ -24,7 +24,7 @@
         >
           <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
           <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
-        >LumaConductor <small>4.1.0</small>
+        >LumaConductor <small>4.1.1</small>
       </div>
       <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
         >User guide ↗</a
@@ -1180,6 +1180,14 @@
     </dialog>
     <dialog id="settingsDialog" class="wideDialog">
       <h2>Settings</h2>
+      <h3>xLights</h3>
+      <p id="xlightsState" role="status"></p>
+      <p id="xlightsPath" class="muted"></p>
+      <div class="row mini">
+        <button type="button" id="xlightsBrowse">Browse for xLights…</button>
+        <button type="button" id="xlightsAuto" title="Forgets the xLights.exe you chose">Use automatic detection</button>
+      </div>
+      <p id="xlightsHint" class="muted">Choose the xLights program itself, not your show folder or the installer. This choice is saved right away.</p>
       <h3>Save locations</h3>
       <p class="muted">Choose where LumaConductor keeps your files. Folders are created when needed.</p>
       <div id="locationRows"></div>
