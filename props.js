@@ -1,7 +1,7 @@
 // Pixel positions for the ready-made xLights props. Each function returns points in
 // xLights node order, because Exact export writes one RGB value per node in that order.
 const PI = Math.PI, RAD = PI / 180;
-const whole = (v, what, max = 100000) => {
+const whole = (v, what, max = 500000) => {
   if (!Number.isInteger(v) || v < 1 || v > max) throw Error("Unsupported " + what);
   return v;
 };

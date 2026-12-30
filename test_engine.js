@@ -1,6 +1,7 @@
 import {
   analyze,
   parseLayout,
+  carrySelection,
   prepare,
   palettes,
   timeline,
@@ -69,6 +70,48 @@ assert(ice[0].y > ice[2].y && ice[3].x > ice[2].x, "icicles hang down");
 assert(win[0].x < win[3].x && win[0].y < win[2].y && win[13].y === win[0].y, "window runs clockwise");
 assert(Math.max(...topper.map((p) => p.y)) === topper[0].y, "star starts at the tip");
 assert(Math.hypot(ring[0].x, ring[0].y) > Math.hypot(ring[25].x, ring[25].y), "outer circle first");
+assert(parseLayout('<xrgb><models><model name="Huge arch" DisplayAs="Arches" NumArches="1" NodesPerArch="120000" X2="100"/></models></xrgb>').models[0].points.length===120000,"ready-made props over 100,000 lights");
+{
+  const line=(name,group,n=10)=>'<model name="'+name+'" DisplayAs="Single Line" StringType="RGB Nodes" parm1="1" parm2="'+n+'" X2="9" LayoutGroup="'+group+'"/>';
+  const yard=(group,...m)=>'<xrgb><settings><storedLayoutGroup value="'+group+'"/></settings><models>'+m.join("")+"</models></xrgb>";
+  const on=l=>l.models.filter(m=>m.enabled).map(m=>m.name).join();
+  const props=[line("Porch","Default"),line("Barn","Farm",90),line("Star","All Previews")];
+  assert(on(parseLayout(yard("Default",...props)))==="Porch,Star","unselected preview stays off");
+  const tight=parseLayout(yard("Default",...props),95);
+  assert(on(tight)==="Porch,Star"&&!tight.over.length,"unselected props do not use the limit");
+  const over=parseLayout(yard("Farm",line("Shed","Farm",30),...props),100);
+  assert(on(over)==="Shed,Star"&&over.over.join()==="Barn","only props that do not fit are turned off");
+  const again=parseLayout(yard("Farm",line("Shed","Farm",30),...props),100);
+  carrySelection(over,again,100);
+  assert(on(again)==="Shed,Star"&&again.over.join()==="Barn","refresh still says what is over the limit");
+  const small=parseLayout(yard("Default",line("Porch","Default",60)),100),grown=parseLayout(yard("Default",line("Porch","Default",60),line("New","Default",70)),100);
+  carrySelection(small,grown,100);
+  assert(on(grown)==="Porch"&&grown.over.join()==="New","refresh names a new prop that does not fit");
+  const two=parseLayout(yard("Default",line("A","Default",60),line("B","Default",30)),100);
+  two.models[0].enabled=false;
+  const room=parseLayout(yard("Default",line("A","Default",60),line("B","Default",30),line("C","Default",50)),100);
+  carrySelection(two,room,100);
+  assert(on(room)==="B,C"&&!room.over.length,"a new prop uses the room the user made");
+  const away=parseLayout(yard("Default",line("Porch","Default",60),line("Barn","Farm",70)),100),home=parseLayout(yard("Default",line("Barn","Default",70),line("Porch","Default",60)),100);
+  carrySelection(away,home,100);
+  assert(on(home)==="Porch"&&home.over.join()==="Barn","a prop moved into the preview does not push out one in use");
+  const stand=parseLayout(yard("Side",line("Porch","Default"))),filled=parseLayout(yard("Side",line("Porch","Default"),line("Gate","Side")));
+  carrySelection(stand,filled);
+  assert(on(filled)==="Gate","a stand-in preview gives way when the chosen one gets props");
+  const other=parseLayout(yard("Gone",line("Gate","Side"),line("Barn","Farm"),line("Shed","Farm")));
+  assert(on(other)==="Barn,Shed","an empty preview never mixes the others");
+  const empty=parseLayout(yard("Gone",line("Porch","Default"),line("Barn","Farm")));
+  assert(on(empty)==="Porch"&&empty.notice.includes("Gone"),"empty preview shows Default, not everything");
+  const before=parseLayout(yard("Default",line("Porch","Default"),line("Gate","Default"),line("Barn","Farm")));
+  before.models[1].enabled=false;before.models[2].enabled=true;
+  const same=parseLayout(yard("Default",line("Porch","Default"),line("Gate","Default"),line("Barn","Farm")));
+  carrySelection(before,same);
+  assert(on(same)==="Porch,Barn","refresh keeps the user's choices");
+  const moved=parseLayout(yard("Farm",line("Porch","Default"),line("Gate","Default"),line("Barn","Farm")));
+  carrySelection(before,moved);
+  assert(on(moved)==="Barn","refresh follows a newly chosen preview");
+  assert(parseLayout(yard("Default",line("Long","Default",150000))).models[0].points.length===150000,"more than 100,000 lights");
+}
 const viewTest = parseLayout(
   '<xrgb><settings><LayoutMode3D value="1"/><previewWidth value="800"/><previewHeight value="400"/></settings>' +
     '<Viewpoints><DefaultCamera3D distance="-500" zoom="1" angleX="0" angleY="0"/></Viewpoints>' +
@@ -288,6 +331,11 @@ for (const style of Object.keys(presets)) {
       !mapping.has("Sign"),
     "match by position and role",
   );
+  const fir=(name,x,enabled)=>({name,role:"Tree 180",type:"Tree 180",x,y:0,nodes:50,enabled});
+  const picked=matchModels([fir("Oak",0,true),fir("Elm",9,true)],[fir("Spare",0,false),fir("Left",1,true),fir("Right",9,true)]);
+  assert(picked.get("Left")==="Oak"&&picked.get("Right")==="Elm","unselected props do not take a match");
+  const spread=remapDesign({models:[fir("Oak",0,true)],clips:[{target:"@Oak"}]},[fir("Spare",0,false),fir("Left",1,true)],new Map([["Spare","Oak"],["Left","Oak"]]));
+  assert(spread.clips.map(c=>c.target).join()==="@Left","layers are not copied to unselected props");
   const mapped = remapDesign(
     {
       models: source,

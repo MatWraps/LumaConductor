@@ -16,6 +16,8 @@ import {
   bounds,
   fx,
   parseLayout,
+  limitLights,
+  MAX_LIGHTS,
 } from "./engine.js";
 import {
   compileShows,
@@ -295,12 +297,29 @@ function manage() {
         return;
       }
       m.enabled = check.checked;
+      if (check.checked && limitLights(session.layout.models).length) {
+        // Adding this prop went over the limit: put every other prop back and leave this one off.
+        for (const x of session.active) x.enabled = true;
+        m.enabled = check.checked = false;
+        $("groups").textContent =
+          m.name + " does not fit: the limit is " + MAX_LIGHTS.toLocaleString("en-US") +
+          " lights. Turn another prop off first.";
+        return;
+      }
+      if (session.layout.over)
+        session.layout.over = session.layout.over.filter((name) => name !== m.name);
       mapLayout();
       selectProp(
         session.active.includes(session.selected) ? session.selected : null,
       );
+      $("groups").textContent = groupSummary(session.layout.models);
+      skips();
     };
-    label.append(check, m.name + " · " + m.points.length);
+    label.append(
+      check,
+      m.name + " · " + m.points.length +
+        (m.group && m.group !== session.layout.group ? " · " + m.group : ""),
+    );
     for (const r of [
       "Outline",
       "Tree 180",
@@ -320,10 +339,18 @@ function manage() {
     row.append(label, select);
     $("modelList").append(row);
   }
-  $("skips").textContent = session.layout.skipped.length
-    ? "Skipped\n" + session.layout.skipped.join("\n")
-    : "";
+  skips();
   $("manage").showModal();
+}
+function skips() {
+  $("skips").textContent = [
+    session.layout.over?.length
+      ? "Off, over the light limit\n" + session.layout.over.join("\n")
+      : "",
+    session.layout.skipped.length
+      ? "Skipped\n" + session.layout.skipped.join("\n")
+      : "",
+  ].filter(Boolean).join("\n\n");
 }
 
 // A small original synth loop, generated entirely in memory.
@@ -556,6 +583,31 @@ function canvas(id) {
   return [ctx, w, h];
 }
 const glow = document.createElement("canvas");
+// Very large yards write their lights straight into one picture, which is far quicker than
+// drawing hundreds of thousands of rectangles.
+const DENSE = 60000,
+  dots = document.createElement("canvas");
+let dotImage = null,
+  dotPixels = null;
+function clearDots(width, height) {
+  if (!dotImage || dots.width !== width || dots.height !== height) {
+    dots.width = width;
+    dots.height = height;
+    dotImage = dots.getContext("2d").createImageData(width, height);
+    dotPixels = new Uint32Array(dotImage.data.buffer);
+  } else dotPixels.fill(0);
+}
+function dot(x, y, size, r, g, b) {
+  const { width, height } = dots,
+    left = Math.max(0, Math.round(x - size / 2)),
+    top = Math.max(0, Math.round(y - size / 2)),
+    right = Math.min(width, Math.round(x - size / 2) + size),
+    bottom = Math.min(height, Math.round(y - size / 2) + size),
+    color = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+  for (let row = top; row < bottom; row++)
+    for (let at = row * width + left; at < row * width + right; at++)
+      dotPixels[at] = color;
+}
 // Scale all three channels together to preserve the hue of dim LEDs.
 // The preview uses its own lookup table and never writes back to pixel buffers.
 const previewScale = new Float64Array(256);
@@ -623,14 +675,19 @@ function draw() {
     : Math.min((w * 0.93) / sw, (h * 0.91) / sh);
   const dw = fixed ? fixed.width * scale : unwrap ? w * 0.83 : sw * scale,
     dh = fixed ? fixed.height * scale : unwrap ? h * 0.88 : sh * scale;
+  const lights = (solo ? solo.points : session.stage.pts).length,
+    dense = lights > DENSE,
+    ratio = ctx.canvas.width / w;
   const size = solo
     ? Math.max(2, Math.min(8, Math.sqrt((dw * dh) / solo.points.length) * 0.5))
     : fixed
       ? Math.max(1.05, Math.min(2, scale * 2))
       : Math.min(4, Math.max(1.45, w / 430));
+  const dotSize = Math.max(1, Math.round(size * ratio));
+  if (dense) clearDots(ctx.canvas.width, ctx.canvas.height);
   $("nodes").textContent =
     (unwrap ? "Unwrapped · " : "") +
-    (solo ? solo.points : session.stage.pts).length.toLocaleString() +
+    lights.toLocaleString() +
     " nodes";
   if (session.demo && ($("blankHint").hidden || session.audition))
     for (let i = 0; i < 155; i++) {
@@ -650,7 +707,6 @@ function draw() {
   for (const m of solo ? [solo] : session.active) {
     paint(m, frame, session.audition?.get(m) ?? m.program, m.rgb);
     if (!session.video && (m.mute || (anySolo && !m.listen))) m.rgb.fill(0);
-    const stride = 1;
     for (let i = 0; i < m.points.length; i++) {
       const p = m.points[i],
         x =
@@ -667,7 +723,22 @@ function draw() {
         j = i * 3;
       p.px = x;
       p.py = y;
-      if (i % stride) continue;
+      if (dense) {
+        if (blankPreview) dot(x * ratio, y * ratio, dotSize, 52, 64, 82);
+        else {
+          const r = m.rgb[j], green = m.rgb[j + 1], b = m.rgb[j + 2],
+            lift = previewScale[Math.max(r, green, b)];
+          dot(
+            x * ratio,
+            y * ratio,
+            dotSize,
+            Math.min(255, Math.round(r * lift)),
+            Math.min(255, Math.round(green * lift)),
+            Math.min(255, Math.round(b * lift)),
+          );
+        }
+        continue;
+      }
       const color = blankPreview
         ? "#344052"
         : previewColor(m.rgb[j], m.rgb[j + 1], m.rgb[j + 2]);
@@ -676,6 +747,13 @@ function draw() {
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
       g.fillRect(x - size, y - size, size * 2, size * 2);
     }
+  }
+  if (dense) {
+    dots.getContext("2d").putImageData(dotImage, 0, 0);
+    ctx.drawImage(dots, 0, 0, w, h);
+    // Four half-steps give the glow lights of double size, like the smaller yards.
+    for (const dx of [-size / 2, size / 2])
+      for (const dy of [-size / 2, size / 2]) g.drawImage(dots, dx, dy, w, h);
   }
   ctx.save();
   ctx.globalAlpha = blankPreview ? 0 : session.demo ? 0.72 : 0.43;
@@ -934,7 +1012,8 @@ async function create() {
     if (!session.silent) await post("audio", session.song, id);
     const block = Math.max(
       1,
-      Math.floor(4000000 / (session.stage.pts.length * 3)),
+      // At least 16 frames at a time, so very large yards do not need thousands of requests.
+      Math.max(16, Math.floor(4000000 / (session.stage.pts.length * 3))),
     );
     if (!native)
       for (const scene of session.masterShow.scenes) {

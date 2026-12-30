@@ -13,7 +13,7 @@ import {
 } from "./timeline.js";
 import { validMix, matches } from "./motion.js";
 import { isReveal } from "./signature.js";
-import { fx, palettes, abs, banks } from "./engine.js";
+import { fx, palettes, abs, banks, limitLights } from "./engine.js";
 import {
   restorePropSettings,
   clearSelection,
@@ -147,6 +147,7 @@ function restoreDesign(d) {
         m.protected = !!e.protected;
       }
     });
+    session.layout.over = limitLights(session.layout.models);
   }
   restoreAnimation(d);
   if (d.duration && abs(d.duration - session.track.duration) < 0.05) {

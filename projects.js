@@ -93,9 +93,9 @@ async function unpack(blob) {
   if (
     !Array.isArray(design.models) ||
     !design.models.every((m) =>
-      layout.models.some(
+      m && (m.enabled === false || layout.models.some(
         (n) => n.name === m.name && n.points.length === m.nodes,
-      ),
+      )),
     )
   )
     throw Error("The layout does not match this design.");

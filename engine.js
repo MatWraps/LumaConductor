@@ -174,7 +174,45 @@ function gridOrder(points, grid, w) {
   };
   return points.slice().sort((a, b) => rank(a) - rank(b));
 }
-function parseLayout(text) {
+// Only props in the chosen preview count toward the limit. Unselected props are still listed
+// under Models, so they get their own memory budget.
+const MAX_LIGHTS = 500000;
+// Turns off the props that do not fit in the limit and returns their names.
+function limitLights(models, max = MAX_LIGHTS) {
+  const over = [];
+  let total = 0;
+  for (const m of models)
+    if (m.enabled) {
+      if (total + m.points.length > max) {
+        m.enabled = false;
+        over.push(m.name);
+      } else total += m.points.length;
+    }
+  return over;
+}
+// After a refresh, keep each prop as the user left it, unless another preview was chosen in xLights.
+function carrySelection(prev, next, max = MAX_LIGHTS) {
+  // "shown" differs from "group" when the chosen preview was empty and another one stood in.
+  if ((prev.shown ?? prev.group) !== (next.shown ?? next.group)) return;
+  const old = new Map(prev.models.map((m) => [m.name, m])),
+    fresh = next.models.map((m) => m.enabled),
+    limited = new Set(next.over || []),
+    kept = [],
+    added = [];
+  for (const m of next.models) {
+    const was = old.get(m.name),
+      same = was && was.group === m.group;
+    // The limit is applied again below, once the user's own choices are back.
+    m.enabled = same ? was.enabled : m.enabled || limited.has(m.name);
+    (same ? kept : added).push(m);
+  }
+  if (!next.models.some((m) => m.enabled))
+    next.models.forEach((m, i) => (m.enabled = fresh[i]));
+  // Props already in the show keep their place; new ones use the room that is left.
+  const named = new Set([...(prev.over || []), ...limitLights([...kept, ...added], max)]);
+  next.over = next.models.filter((m) => !m.enabled && named.has(m.name)).map((m) => m.name);
+}
+function parseLayout(text, max = MAX_LIGHTS) {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   if (doc.querySelector("parsererror"))
     throw Error("Could not read XML. Choose xlights_rgbeffects.xml.");
@@ -184,7 +222,7 @@ function parseLayout(text) {
   const group =
     doc.querySelector("settings > storedLayoutGroup")?.getAttribute("value") ||
     "Default";
-  let total = 0;
+  const loaded = { on: 0, off: 0 };
   for (const el of doc.querySelectorAll("models > model")) {
     const a = (k) => el.getAttribute(k),
       num = (k, d = 0) => Number(a(k) || d);
@@ -229,7 +267,7 @@ function parseLayout(text) {
             (n) => Number.isInteger(n) && n > 0,
           ) ||
           length % folds ||
-          strings * length > 100000 ||
+          strings * length > max ||
           a("AlternateNodes") === "true"
         )
           throw Error("Unsupported strand configuration");
@@ -344,7 +382,7 @@ function parseLayout(text) {
         if (
           !Number.isInteger(n) ||
           n < 1 ||
-          n > 100000 ||
+          n > max ||
           a("AlternateNodes") === "true" ||
           (a("DropPattern") && a("DropPattern") !== "1")
         )
@@ -400,28 +438,51 @@ function parseLayout(text) {
         /spinner|wreath|star\b|candy.?cane|angel/i.test(name)
       )
         role = "Coro";
+      const home = a("LayoutGroup") || "Default",
+        enabled =
+          group === "All Models" || home === group || home === "All Previews",
+        kind = enabled ? "on" : "off";
+      if (loaded[kind] + pts.length > max * (enabled ? 2 : 1))
+        throw Error(
+          enabled
+            ? "Over the light limit"
+            : "Not in the chosen preview, and the layout is very large",
+        );
+      loaded[kind] += pts.length;
       const prop = model(name, type, pts, role);
-      prop.group = a("LayoutGroup") || "Default";
-      prop.enabled =
-        group === "All Models" ||
-        prop.group === group ||
-        prop.group === "All Previews" ||
-        !a("LayoutGroup");
+      prop.group = home;
+      prop.enabled = enabled;
       prop.grid = grid;
       models.push(prop);
-      total += pts.length;
     } catch (err) {
       skipped.push(name + " · " + err.message);
     }
-    if (total > 100000)
-      throw Error("This build supports up to 100,000 active nodes.");
   }
   if (!models.length)
     throw Error(
       "No supported RGB models. Check that the layout has pixel props with RGB nodes.",
     );
-  if (!models.some((m) => m.enabled)) models.forEach((m) => (m.enabled = true));
-  return { models, skipped, view, group };
+  let notice = "",
+    shown = group;
+  if (!models.some((m) => m.enabled)) {
+    // Show one other preview, never a mix: Default, or else the one with the most props.
+    const sizes = new Map();
+    for (const m of models) sizes.set(m.group, (sizes.get(m.group) || 0) + 1);
+    const instead = sizes.has("Default")
+      ? "Default"
+      : [...sizes].sort((a, b) => b[1] - a[1])[0][0];
+    for (const m of models) m.enabled = m.group === instead;
+    shown = instead;
+    notice =
+      'The preview "' + group + '" has no usable props, so "' + instead + '" is shown.';
+  }
+  const over = limitLights(models, max);
+  // One prop larger than the whole limit would otherwise leave nothing to show.
+  if (!models.some((m) => m.enabled))
+    throw Error(
+      "A single prop is over the limit of " + max.toLocaleString("en-US") + " lights.",
+    );
+  return { models, skipped, view, group, shown, over, notice };
 }
 function prepare(models) {
   const pts = models.flatMap((m) => m.points),
@@ -1528,6 +1589,9 @@ export {
   bounds,
   fx,
   parseLayout,
+  carrySelection,
+  limitLights,
+  MAX_LIGHTS,
   timeline,
   abs,
   renderLayer,

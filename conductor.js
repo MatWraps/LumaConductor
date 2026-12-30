@@ -18,6 +18,8 @@ import {
   bounds,
   TAU,
   parseLayout,
+  carrySelection,
+  MAX_LIGHTS,
   presets,
   palettes,
   timeline,
@@ -125,10 +127,9 @@ function useLayout(next, link, label, refresh = false) {
         m.settings = prev.settings;
         m.protected = prev.protected;
         if (prev.type === m.type) m.role = prev.role;
-        if (prev.group === m.group && prev.enabled === false) m.enabled = false;
       }
     }
-    if (!next.models.some((m) => m.enabled)) next.models[0].enabled = true;
+    carrySelection(session.layout, next);
   }
   const name = refresh ? session.selected?.name : null;
   archiveSession();
@@ -167,7 +168,12 @@ function useLayout(next, link, label, refresh = false) {
       session.active.length +
       " models · " +
       session.layout.skipped.length +
-      " skipped. Review Models for details.",
+      " skipped. Review Models for details." +
+      (session.layout.over?.length
+        ? " " + session.layout.over.length + " props are off because the preview is over " +
+          MAX_LIGHTS.toLocaleString("en-US") + " lights."
+        : "") +
+      (session.layout.notice ? " " + session.layout.notice : ""),
   );
 }
 async function connectShow(action) {

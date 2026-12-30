@@ -1,6 +1,6 @@
 """One place for the app version and where updates come from."""
 
-VERSION = "4.0.2"
+VERSION = "4.0.3"
 # GitHub repository that publishes releases. Forks can point this at their own.
 UPDATE_REPO = "MatWraps/LumaConductor"
 

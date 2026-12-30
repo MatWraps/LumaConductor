@@ -42,6 +42,7 @@ export function setupCinema() {
       : go.disabled
         ? "Add an effect first."
         : "Records the full display in real time. Keep this tab visible. " +
+          (s.stage.pts.length > 150000 ? "A yard this large may record less smoothly. " : "") +
           (s.silent ? "Silent animation." : "Includes synchronized audio.");
     dlg.showModal();
   };

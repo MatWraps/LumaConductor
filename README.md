@@ -2,7 +2,7 @@
 
 Turn a song or silent animation into an editable xLights show. Import your layout, generate three takes and tune the timing, colors and movement on your own computer.
 
-[What’s new in 4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
+[What’s new in 4.0.3](docs/Release-4.0.3.md) · [4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
 
 ![LumaConductor 4 running the included demo with the AI sidebar and timeline](preview.png)
 
@@ -69,7 +69,7 @@ Project snapshots and exports can include music, layout information and personal
 
 Supports RGB Single Line, Poly Line, Custom (including compressed or sparse grids), standard Tree 180/360, horizontal/vertical matrices, Arches, Candy Canes, Icicles, Window Frames, Stars, Spinners, Circles, Wreaths and Spheres. After an import, a notice names any props that were left out. Custom snowflakes and other coro designs are classified by name and can be reassigned. Shadow models are skipped. Layout geometry approximates world positions, tree dimensions, depth, curved paths and rotations. Specialized strand patterns, groups, submodels and other native model types are outside this version. Glow is decorative. The demo star field is hidden for real layouts. Export renders all enabled nodes.
 
-Audio limits are 150 MB and 30 minutes. Layout limits are 32 MB and 100,000 active nodes. Export caps the base at 1,000 models, 1,000 scenes and 50,000 model-scene combinations. Use longer scenes for long songs. Test brightness and rapid changes before running a display.
+Audio limits are 150 MB and 30 minutes. Layout limits are 32 MB and 500,000 selected nodes. Props in other previews do not count. Export caps the base at 1,000 models, 1,000 scenes and 50,000 model-scene combinations. Use longer scenes for long songs. Test brightness and rapid changes before running a display.
 
 ## Development and packaging
 

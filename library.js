@@ -17,7 +17,8 @@ function descriptor(m) {
 }
 function groupSummary(models) {
   const totals = new Map();
-  for (const m of models) totals.set(m.role, (totals.get(m.role) || 0) + 1);
+  for (const m of models)
+    if (m.enabled !== false) totals.set(m.role, (totals.get(m.role) || 0) + 1);
   return [...totals].map(([role, n]) => role + " × " + n).join(" · ");
 }
 function scaledPositions(models) {
@@ -67,24 +68,30 @@ function matchModels(source, dest) {
       edges.push({ m, s, weight });
     }
   edges.sort((a, b) => b.weight - a.weight);
-  for (const repeat of [false, true])
-    for (const { m, s } of edges) {
-      if (!assigned.has(m.name) && (repeat || !used.has(s.name))) {
-        assigned.set(m.name, s.name);
-        used.add(s.name);
+  for (const selected of [true, false])
+    for (const repeat of [false, true])
+      for (const { m, s } of edges) {
+        if ((m.enabled !== false) !== selected) continue;
+        if (!assigned.has(m.name) && (repeat || !used.has(s.name))) {
+          assigned.set(m.name, s.name);
+          used.add(s.name);
+        }
       }
-    }
   return assigned;
 }
 function remapDesign(d, dest, assign) {
   const bySource = new Map(d.models.map((s) => [s.name, s])),
     targets = new Map();
+  // Layers go to selected props. An unselected prop gets them only when no selected prop does.
+  for (const selected of [true, false])
+    for (const m of dest) {
+      const name = assign.get(m.name);
+      if ((m.enabled !== false) !== selected || !bySource.has(name)) continue;
+      if (!targets.has(name)) targets.set(name, []);
+      if (selected || !targets.get(name).length) targets.get(name).push(m.name);
+    }
   const models = dest.map((m) => {
     const s = bySource.get(assign.get(m.name));
-    if (s) {
-      if (!targets.has(s.name)) targets.set(s.name, []);
-      targets.get(s.name).push(m.name);
-    }
     return {
       name: m.name,
       role: m.role,
@@ -349,7 +356,7 @@ function capturePreset(kind, name, q) {
       continue;
     let target = session.selected ? "All" : c.target || "All";
     if (target.startsWith("@"))
-      target = session.layout.models.find(
+      target = session.active.find(
         (m) => m.name === target.slice(1),
       )?.role;
     if (!target) continue;

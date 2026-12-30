@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 
 class Setup {
-    const string Title = "LumaConductor 4.0.2";
+    const string Title = "LumaConductor 4.0.3";
     [STAThread]
     static int Main(string[] args) {
         try {
