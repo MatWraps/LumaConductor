@@ -515,13 +515,13 @@ function loadGrid() {
   drafts[id] = styleRows;
   previewPalettes();
 }
-import {stagePalette,stageOptions,classify} from "./stage.js";
+import {stagePalette,stageOptions,classify,ownSections} from "./stage.js";
 function plannedPalette(rows,base,mode){
   const automatic=$("method").value==="director"&&!session.silent;
   const raw=session.master.musicSections||session.analysis.map?.cues||session.masterShow.sections;
   const o=stageOptions(session,$);
   if($("styleGrid").value==="0"&&raw.length===rows.length){
-    const tally={},labels=automatic?classify(raw,o.g,session.master.musicSections):raw;
+    const tally={},labels=automatic?classify(raw,o.g,ownSections(session)):raw;
     rows.forEach((r,i)=>{
       r.label=labels[i].label;
       tally[r.label]=(tally[r.label]||0)+1;

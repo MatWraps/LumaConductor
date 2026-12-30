@@ -19,7 +19,7 @@ import sys
 import time
 import traceback
 
-VERSION = 1
+VERSION = 2
 SR = 44100          # analysis sample rate for stems and drums
 FPS = 40            # LumaConductor frame rate (25 ms)
 HOP = 441           # 100 feature frames per second at 44.1 kHz
@@ -300,33 +300,332 @@ def meter_of(beats, downbeats):
     return m if m in (2, 3, 4, 5, 6, 7) else 4
 
 
+# --------------------------------------------------------------------------- drum model
+
+# Drum transcription model "ADTOF Frame RNN" by M. Zehren, M. Alunno and P. Bientinesi
+# (https://github.com/MZehren/ADTOF), licensed CC BY-NC-SA 4.0: free, non-commercial use.
+# The weights are the PyTorch conversion by Xavier Riley. They are downloaded once to the
+# user's computer from a fixed revision, checked, and never shipped with LumaConductor.
+DRUM_URL = ("https://raw.githubusercontent.com/xavriley/ADTOF-pytorch/"
+            "85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9/data/adtof_frame_rnn_pytorch_weights.pth")
+DRUM_SHA256 = "1bc986e596ec47ba0b44916f87cd4a39f0b2bec23596df3fb5d0e87749217320"
+DRUMS = ("kick", "snare", "toms", "hats", "cymbals")     # order of the model's outputs
+# Peak thresholds, chosen on MDB Drums. "both" averages the full song and the drum stem.
+DRUM_THRESHOLDS = {"both": (0.30, 0.18, 0.54, 0.32, 0.42), "mix": (0.34, 0.14, 0.72, 0.28, 0.40)}
+# Frequency range used only to measure how hard each detected drum was hit.
+DRUM_BANDS = {"kick": (30, 140), "snare": (150, 2000), "toms": (60, 500),
+              "hats": (6000, 16000), "cymbals": (4000, 16000)}
+
+
+def drum_weights(models_dir, download=True):
+    """Path of the verified weights file, downloading it (under 4 MB) when allowed."""
+    return model_file(models_dir, "adtof", "adtof_frame_rnn.pth", DRUM_URL, DRUM_SHA256, download)
+
+
+def model_file(models_dir, kind, name, url, sha256, download=True):
+    """Path of a small model file that matches its checksum, or None."""
+    import hashlib
+    from urllib.request import Request, urlopen
+    folder = os.path.join(models_dir or os.path.join(os.path.expanduser("~"), ".cache", "lumaconductor"),
+                          kind)
+    path = os.path.join(folder, name)
+
+    def valid(data):
+        return hashlib.sha256(data).hexdigest() == sha256
+
+    if os.path.isfile(path):
+        with open(path, "rb") as f:
+            if valid(f.read()):
+                return path
+    if not download:
+        return None
+    with urlopen(Request(url, headers={"User-Agent": "LumaConductor"}), timeout=60) as res:
+        data = res.read(20_000_000)
+    if not valid(data):
+        raise ValueError(f"the download of {name} did not match its checksum")
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + "." + str(os.getpid()) + ".part"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+    return path
+
+
+def drum_filterbank(n_fft=2048):
+    """Triangular filters, 12 per octave from 20 Hz to 20 kHz, on FFT bins."""
+    import numpy as np
+    count = int(math.floor(12 * math.log2(20000 / 20) + 1e-9)) + 1
+    return triangles(20.0 * 2.0 ** (np.arange(count) / 12), n_fft)
+
+
+def triangles(centres, n_fft):
+    import numpy as np
+    freqs = np.arange(n_fft // 2) * SR / n_fft
+    bins = np.unique([int(np.argmin(np.abs(freqs - c))) for c in centres])
+    bank = np.zeros((len(bins) - 2, n_fft // 2), dtype=np.float32)
+    for i, (left, mid, right) in enumerate(zip(bins[:-2], bins[1:-1], bins[2:])):
+        bank[i, left:mid] = (np.arange(left, mid) - left) / (mid - left)
+        bank[i, mid] = 1
+        bank[i, mid + 1:right] = (right - np.arange(mid + 1, right)) / (right - mid)
+    return bank / bank.sum(axis=1, keepdims=True)
+
+
+def spectrum_blocks(y, window="hann", block=6000):
+    """Magnitude spectrum in one-minute blocks (bins, frames), 100 frames a second."""
+    import numpy as np
+    import librosa
+    total = 1 + len(y) // HOP
+    padded = np.pad(y, 1024)
+    for start in range(0, total, block):
+        count = min(block, total - start)
+        piece = padded[start * HOP:(start + count - 1) * HOP + 2048]
+        yield np.abs(librosa.stft(piece, n_fft=2048, hop_length=HOP, window=window, center=False))
+
+
+def drum_features(y, bank):
+    import numpy as np
+    window = np.hanning(2048).astype(np.float32)
+    return np.concatenate([np.log10(1 + bank @ S[:1024]).T.astype(np.float32)
+                           for S in spectrum_blocks(y, window)])
+
+
+def drum_network(path, n_bins):
+    import torch
+    from torch import nn
+
+    # Max-pool 3 bins. Zero padding matches the PyTorch port; the original model ignores padding,
+    # which scored lower on kicks (0.896 against 0.911) and about the same on other drums.
+    class Pool(nn.Module):
+        def forward(self, x):
+            pad = -x.shape[-1] % 3
+            return nn.functional.max_pool2d(nn.functional.pad(x, (pad // 2, pad - pad // 2)), (1, 3))
+
+    def block(a, b):
+        return nn.Sequential(nn.Conv2d(a, b, 3, padding=1), nn.ReLU(), nn.BatchNorm2d(b, eps=1e-3),
+                             nn.Conv2d(b, b, 3, padding=1), nn.ReLU(), nn.BatchNorm2d(b, eps=1e-3), Pool())
+
+    class Net(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.cnn_blocks = nn.ModuleList([block(1, 32), block(32, 64)])
+            width = 64 * math.ceil(math.ceil(n_bins / 3) / 3)
+            self.gru_layers = nn.ModuleList([nn.GRU(size, 60, batch_first=True, bidirectional=True)
+                                             for size in (width, 120, 120)])
+            self.output_layer = nn.Linear(120, len(DRUMS))
+
+        def forward(self, x):       # (1, time, bins) -> (time, drums)
+            x = x[:, None]
+            for b in self.cnn_blocks:
+                x = b(x)
+            x = x.permute(0, 2, 3, 1).flatten(2)
+            for g in self.gru_layers:
+                x = g(x)[0]
+            return torch.sigmoid(self.output_layer(x))[0]
+
+    weights = torch.load(path, map_location="cpu", weights_only=True)
+    net = Net()
+    net.load_state_dict(weights.get("model_weights", weights), strict=True)
+    return net.eval()
+
+
+def drum_activations(net, features, device, chunk=6000, margin=500):
+    """Run in one-minute pieces with 5 s of context each side, so long songs fit in memory."""
+    import numpy as np
+    import torch
+    out = []
+    with torch.no_grad():
+        for start in range(0, len(features), chunk):
+            lo, hi = max(0, start - margin), min(len(features), start + chunk + margin)
+            y = net(torch.from_numpy(features[None, lo:hi]).to(device)).cpu().numpy()
+            out.append(y[start - lo:min(len(features), start + chunk) - lo])
+    return np.concatenate(out)
+
+
+def pick_peaks(curve, threshold):
+    import numpy as np
+    c = np.asarray(curve)
+    p = np.pad(c, 2, mode="edge")
+    top = np.max([p[i:i + len(c)] for i in range(5)], axis=0)
+    keep = []
+    for i in np.flatnonzero((c >= top) & (c >= threshold)):
+        if not keep or i - keep[-1] > 3:
+            keep.append(int(i))
+    return keep
+
+
+def hit_strengths(drums, frames_by_drum):
+    """How hard each hit was, 0..1, on the same scale the band detector uses."""
+    import numpy as np
+    import librosa
+    freqs = librosa.fft_frequencies(sr=SR, n_fft=2048)
+    masks = {name: (freqs >= DRUM_BANDS[name][0]) & (freqs < DRUM_BANDS[name][1]) for name in frames_by_drum}
+    parts = [{name: S[m].sum(axis=0) for name, m in masks.items()} for S in spectrum_blocks(drums)]
+    events = {}
+    for name, frames in frames_by_drum.items():
+        flux = attack_curve(np.concatenate([p[name] for p in parts]))
+        events[name] = [[round(f / 100.0, 3), round(float(np.clip(flux[max(0, f - 2):f + 4].max(initial=0),
+                                                                0.1, 1)), 3)] for f in frames]
+    return events
+
+
+def merge_hits(*lists, gap=0.03):
+    """One sorted list; hits closer than gap count once, at the first time and the greater strength."""
+    out = []
+    for t, s in sorted(h for hits in lists for h in hits):
+        if out and round(t - out[-1][0], 3) <= gap:
+            out[-1][1] = max(out[-1][1], s)
+        else:
+            out.append([t, s])
+    return out
+
+
+def drum_hits_ai(y_mix, stems, device, models_dir, has_ai_stems):
+    """Kick, snare, toms, hats and cymbals from the drum transcription model."""
+    dev = "cuda" if device == "cuda" else "cpu"
+    bank = drum_filterbank()
+    net = drum_network(drum_weights(models_dir), len(bank)).to(dev)
+    act = drum_activations(net, drum_features(y_mix, bank), dev)
+    drums = mono(stems["drums"])
+    if has_ai_stems:
+        stem = drum_activations(net, drum_features(drums, bank), dev)
+        n = min(len(act), len(stem))
+        act = 0.5 * (act[:n] + stem[:n])
+    limits = DRUM_THRESHOLDS["both" if has_ai_stems else "mix"]
+    peaks = {name: pick_peaks(act[:, i], limits[i]) for i, name in enumerate(DRUMS)}
+    events = hit_strengths(drums, peaks)
+    # Separation often puts a deep 808 kick in the bass stem, so also measure kicks in the full song.
+    for hit, (_, strength) in zip(events["kick"], hit_strengths(y_mix, {"kick": peaks["kick"]})["kick"]):
+        hit[1] = max(hit[1], strength)
+    if has_ai_stems:
+        events["snare"] = merge_hits(events["snare"], missed_claps(y_mix, drums, events))
+    # "hats" keeps its meaning in the editor: every hi-hat and cymbal hit.
+    events["hats"] = merge_hits(events["hats"], events["cymbals"])
+    return events
+
+
+def steady_runs(times, anchors, tol=0.03, own=()):
+    """Which times belong to a run of at least five evenly spaced hits (0.25 to 1.1 s apart).
+    Anchors can be part of a run but are not returned, and three of the hits must not be anchors."""
+    from bisect import bisect_left
+    own = {*times, *own}
+    pool = sorted(own | set(anchors))
+
+    def near(at):
+        i = bisect_left(pool, at)
+        best = min(pool[max(0, i - 1):i + 1], key=lambda x: abs(x - at))
+        return best if abs(best - at) <= tol else None
+
+    def steady(t, gap):
+        run = [t]
+        for way in (-1, 1):
+            at = t
+            for _ in range(4):
+                at = near(at + way * gap)
+                if at is None:
+                    break
+                run.append(at)
+        return len(run) >= 5 and sum(x in own for x in run) >= 3
+
+    keep = set()
+    for t in times:
+        around = pool[bisect_left(pool, t - 1.1):bisect_left(pool, t + 1.1)]
+        if any(steady(t, g) for g in {round(abs(x - t), 2) for x in around} if g >= 0.25):
+            keep.add(t)
+    return keep
+
+
+def missed_claps(y_mix, drums, events):
+    """Steady claps and snaps the drum model does not know, such as a snap on every beat in trap.
+    A hit counts only if no other model drum is near it, it jumps out at 2-6 kHz, the drum stem
+    carries that sound in the full song, and it is part of an evenly spaced run. A hi-hat may land on
+    some of the claps, but a run needs hits without one, so a plain hi-hat pattern is not a clap."""
+    from bisect import bisect_left
+    import numpy as np
+    import librosa
+    freqs = librosa.fft_frequencies(sr=SR, n_fft=2048)
+    mask = (freqs >= 2000) & (freqs < 6000)
+    stem, song = (np.concatenate([S[mask].sum(axis=0) for S in spectrum_blocks(y)]) for y in (drums, y_mix))
+    loud = np.quantile(stem, 0.99) + 1e-9
+    flux = attack_curve(stem)
+    known = np.array([t for k in ("kick", "snare", "toms", "cymbals") for t, _ in events[k]] or [-9.0])
+    found = {}
+    for t, _ in band_onsets(drums, 150, 2000, frames_40(len(drums) / SR), delta=0.10, wait_s=0.08)[0]:
+        i = int(round(t * 100))
+        top = stem[i:i + 6].max(initial=0)
+        jump = (top - stem[max(0, i - 6):max(1, i - 1)].mean()) / loud
+        if (np.abs(known - t).min() > 0.06 and jump >= 0.3 and
+                top >= 0.5 * song[i:i + 6].max(initial=0)):
+            found[t] = round(float(np.clip(flux[max(0, i - 2):i + 6].max(initial=0), 0.1, 1)), 3)
+    hats = np.array([t for t, _ in events["hats"]] or [-9.0])
+    alone = [t for t in found if np.abs(hats - t).min() > 0.06]
+    snares = [t for t, _ in events["snare"]]
+    keep = steady_runs(alone, snares + [t for t in found if t not in alone])
+    # A clap that shares its moment with a hi-hat counts when it continues a run of clear claps.
+    shared = [t for t in found if t not in keep and t not in alone]
+    clear = sorted(keep)
+    for t in shared:
+        lo, hi = bisect_left(clear, t - 4.6), bisect_left(clear, t + 4.6)
+        if hi - lo >= 2 and t in steady_runs([t], [*clear[lo:hi], *(s for s in snares if abs(s - t) < 4.6)], own=clear[lo:hi]):
+            keep.add(t)
+    return [[t, found[t]] for t in sorted(keep)]
+
+
+def snare_roll(snares, start, end, beat_len, meter):
+    """A fast roll in the last four bars, even if it stops for a breath before the drop."""
+    bar = beat_len * meter
+    times = [t for t, _ in snares if max(start, end - 4 * bar) <= t < end]
+    if sum(1 for t in times if t >= end - bar) >= 1.5 * meter:
+        return True
+    return any(sum(1 for u in times if t <= u < t + bar) >= 3 * meter for t in times)
+
+
+def hit_envelope(events, n_out):
+    import numpy as np
+    env, out = np.zeros(n_out), np.zeros(n_out)
+    for t, s in events:
+        f = int(round(t * FPS))
+        if 0 <= f < n_out:
+            env[f] = max(env[f], s)
+    decay, tail = math.exp(-1.0 / (0.09 * FPS)), 0.0
+    for i in range(n_out):
+        tail = out[i] = max(env[i], tail * decay)
+    return out
+
+
 # --------------------------------------------------------------------------- hits
+
+def attack_curve(energy):
+    """Attack size per frame, relative to the strongest attacks nearby."""
+    import numpy as np
+    from scipy.ndimage import maximum_filter1d
+    # Attacks measured on amplitude, not decibels: a kick on top of a held bass note
+    # is a big jump in amplitude but a small one on a log scale.
+    amp = np.sqrt(energy)
+    flux = np.maximum(0, np.diff(amp, prepend=amp[:1]))
+    # Normalise against the strongest attacks nearby so quieter sections keep their hits.
+    nearby = maximum_filter1d(flux, size=1600, mode="nearest")
+    return flux / (0.7 * nearby + 0.3 * np.quantile(flux, 0.995) + 1e-9)
+
 
 def band_onsets(y, lo, hi, n_out, delta=0.07, wait_s=0.06):
     """Onset events and a decaying 40 fps envelope for one frequency band."""
     import numpy as np
     import librosa
-    S = np.abs(librosa.stft(y, n_fft=2048, hop_length=HOP))
     freqs = librosa.fft_frequencies(sr=SR, n_fft=2048)
-    band = S[(freqs >= lo) & (freqs < hi)]
-    if band.size == 0:
+    mask = (freqs >= lo) & (freqs < hi)
+    if not mask.any():
         return [], np.zeros(n_out), np.zeros(n_out)
+    band = np.concatenate([S[mask].sum(axis=0) for S in spectrum_blocks(y)])
     from scipy.ndimage import maximum_filter1d, uniform_filter1d
-    energy = np.log1p(100 * band.sum(axis=0))
-    # Attacks measured on amplitude, not decibels: a kick on top of a held bass note
-    # is a big jump in amplitude but a small one on a log scale.
-    amp = np.sqrt(band.sum(axis=0))
-    flux = np.maximum(0, np.diff(amp, prepend=amp[:1]))
-    # Normalise against the strongest attacks nearby so quieter sections keep their hits.
-    nearby = maximum_filter1d(flux, size=1600, mode="nearest")
-    flux = flux / (0.7 * nearby + 0.3 * np.quantile(flux, 0.995) + 1e-9)
+    energy = np.log1p(100 * band)
+    flux = attack_curve(band)
     peaks = librosa.util.peak_pick(flux, pre_max=3, post_max=3, pre_avg=10, post_avg=10,
                                    delta=delta, wait=int(wait_s * 100))
     level = energy / (np.quantile(energy, 0.99) + 1e-9)
     # Gate on linear band energy: faint spill from other instruments is not a hit.
     # Compare with the loudest moments nearby (about 8 s) so quiet verses keep their hits,
     # plus a small whole-song floor so near-silence never counts.
-    linear = uniform_filter1d(band.sum(axis=0), 3)
+    linear = uniform_filter1d(band, 3)
     local = maximum_filter1d(linear, size=1600, mode="nearest")
     floor = 0.04 * np.quantile(linear, 0.99)
     events = []
@@ -334,17 +633,7 @@ def band_onsets(y, lo, hi, n_out, delta=0.07, wait_s=0.06):
         top = linear[max(0, p - 1):p + 4].max()
         if top > 0.2 * local[p] and top > floor:
             events.append([round(p / 100.0, 3), round(float(min(1.0, flux[p])), 3)])
-    env = np.zeros(n_out)
-    tail = [0.0]
-    for t, s in events:
-        f = int(round(t * FPS))
-        if 0 <= f < n_out:
-            env[f] = max(env[f], s)
-    out = np.zeros(n_out)
-    decay = math.exp(-1.0 / (0.09 * FPS))
-    for i in range(n_out):
-        tail[0] = max(env[i], tail[0] * decay)
-        out[i] = tail[0]
+    out = hit_envelope(events, n_out)
     presence = resample_curve(smooth(level, 50), 100, n_out)
     return events, out, np.clip(presence, 0, 1)
 
@@ -354,10 +643,13 @@ def instrument_hits(stems, n_out, has_ai_stems):
     kick, kick_env, kick_presence = band_onsets(drums, 30, 140, n_out, delta=0.08, wait_s=0.09)
     snare, snare_env, _ = band_onsets(drums, 150, 2000, n_out, delta=0.10, wait_s=0.08)
     hats, hats_env, _ = band_onsets(drums, 6000, 16000, n_out, delta=0.06, wait_s=0.045)
-    bass, _, _ = band_onsets(mono(stems["bass"]), 30, 400, n_out, delta=0.09, wait_s=0.08)
     return {
-        "kick": kick, "snare": snare, "hats": hats, "bass": bass,
+        "kick": kick, "snare": snare, "hats": hats, "bass": bass_hits(stems, n_out),
     }, [kick_env, snare_env, hats_env], kick_presence
+
+
+def bass_hits(stems, n_out):
+    return band_onsets(mono(stems["bass"]), 30, 400, n_out, delta=0.09, wait_s=0.08)[0]
 
 
 # --------------------------------------------------------------------------- energy
@@ -785,6 +1077,282 @@ def refine_drop(t, kick_events, bass_events, beat_len):
     return max(near)[1]
 
 
+# --------------------------------------------------------------------------- section model
+# All-In-One (Taejun Kim and Juhan Nam, 2023, github.com/mir-aidj/all-in-one, MIT code). The author's
+# model card says the weights are MIT too, but a later fork lists them as CC BY-NC-SA 4.0. To be safe
+# they are treated as non-commercial, downloaded once and never shipped. The network below is a compact
+# rewrite that keeps memory low on long songs; it gives the same result as the original.
+#
+# All-In-One code: Copyright (c) 2023 Taejun Kim. MIT License:
+# Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+# associated documentation files (the "Software"), to deal in the Software without restriction,
+# including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+# and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+# subject to the following conditions: The above copyright notice and this permission notice shall be
+# included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS",
+# WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+# OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+# CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+# OTHER DEALINGS IN THE SOFTWARE.
+
+SECTION_URL = "https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/"
+SECTION_FILES = {
+    "harmonix-fold0-0vra4ys2.pth":
+        "0db596dfb0995f41d62f6267d76a9d54c046f1649bd35e1dbeca0c5f9a7b8acd",
+    "harmonix-fold1-3ozjhtsj.pth":
+        "607b4864eaabccd4f6951410d5ea6676666ad1cfa6ce2e18bc99f3824b77c3b7",
+    "harmonix-fold2-gmgo0nsy.pth":
+        "67c28ec7ca612d365e5fcb152f6530eb53e34c4303940afb30fd17a295c958a4",
+    "harmonix-fold3-i92b7m8p.pth":
+        "446d05672b2669cdb7d9b8bbbc228a4f3592484335a7995cca89a744e3950ddc",
+    "harmonix-fold4-1bql5qo0.pth":
+        "96327222ab9b33c005388b788ba602f529aa03cc4dde1c859c011f1004490493",
+    "harmonix-fold5-x4z5zeef.pth":
+        "c87f162a1090290bcbb863688746784919cf912c56744fb3d81a1a7dba3b114e",
+    "harmonix-fold6-x7t226rq.pth":
+        "13e7e639bf30fcd3fa049ad863088773a4e57b06d7c68581385b3ef625c60688",
+    "harmonix-fold7-qwwskhg6.pth":
+        "b888b7fba95efa3d5a37ca013fe7efe2741621ea9ca335e6b2723e4fd0fade57",
+}
+SECTION_NAMES = ("start", "end", "intro", "outro", "break", "bridge", "inst", "solo", "verse", "chorus")
+
+
+def section_weights(models_dir, download=True):
+    """Paths of the eight verified weights files (11 MB in all), or None."""
+    paths = [model_file(models_dir, "allinone", name, SECTION_URL + name, sha, download)
+             for name, sha in SECTION_FILES.items()]
+    return paths if all(paths) else None
+
+
+def section_filterbank(n_fft=2048):
+    """Triangular filters, 12 per octave tuned to A440, 30 Hz to 17 kHz."""
+    import numpy as np
+    centres = 440.0 * 2.0 ** (np.arange(-60, 72) / 12)
+    return triangles(centres[(centres >= 30) & (centres <= 17000)], n_fft)
+
+
+def section_network(path):
+    import torch
+    from torch import nn
+    size, heads, near = 24, 2, 5
+
+    def window(length, gap, device):
+        """For each position: its five neighbours, gap apart, and how far away each one is."""
+        i = torch.arange(length, device=device)
+        place, rest = i // gap, i % gap
+        count = (length - rest + gap - 1) // gap
+        first = torch.minimum((place - near // 2).clamp(min=0), count - near)
+        rows = first[:, None] + torch.arange(near, device=device)
+        return rows * gap + rest[:, None], rows - place[:, None] + near - 1
+
+    class Look(nn.Module):              # attention over nearby frames, or nearby frames and instruments
+        def __init__(self, gap, flat):
+            super().__init__()
+            self.gap, self.flat = gap, flat
+            for name in ("query", "key", "value"):
+                setattr(self, name, nn.Linear(size, size))
+            self.rpb = nn.Parameter(torch.zeros(heads, *[2 * near - 1] * (1 if flat else 2)))
+
+        def forward(self, x):           # (instruments, time, size)
+            k, t, _ = x.shape
+            q, key, v = (f(x).view(k, t, heads, -1) for f in (self.query, self.key, self.value))
+            q = q / math.sqrt(size // heads)
+            cols, dc = window(t, self.gap, x.device)
+            if self.flat:
+                spots = [(slice(None), cols[:, j], self.rpb[:, dc[:, j]].T) for j in range(near)]
+            else:
+                rows, dr = window(k, 1, x.device)
+                spots = [(rows[:, i], cols[:, j], self.rpb[:, dr[:, i]][:, :, dc[:, j]].permute(1, 2, 0))
+                         for i in range(near) for j in range(near)]
+            score = torch.stack([(q * key[r][:, c]).sum(-1) + bias for r, c, bias in spots])
+            score = score.softmax(0)
+            out = torch.zeros_like(v)
+            for s, (r, c, _) in zip(score, spots):
+                out += s[..., None] * v[r][:, c]
+            return out.reshape(k, t, size)
+
+    class Dense(nn.Module):
+        def __init__(self, a, b):
+            super().__init__()
+            self.dense = nn.Linear(a, b)
+
+        def forward(self, x):
+            return self.dense(x)
+
+    class Attention(nn.Module):
+        def __init__(self, gap, flat):
+            super().__init__()
+            self.self = Look(gap, flat)
+            self.output = Dense(size, size)
+
+        def forward(self, x):
+            return self.output(self.self(x))
+
+    class Layer(nn.Module):
+        def __init__(self, gap, flat):
+            super().__init__()
+            wide = size * (2 if flat else 1)
+            self.flat, self.reach = flat, near * gap * (2 if flat else 1)
+            self.layernorm_before = nn.LayerNorm(size, eps=1e-5)
+            self.layernorm_after = nn.LayerNorm(wide, eps=1e-5)
+            self.attention = Attention(gap, flat)
+            if flat:
+                self.attention2 = Attention(gap * 2, flat)
+            self.intermediate = Dense(wide, wide * 4)
+            self.output = Dense(wide * 4, size)
+
+        def forward(self, x):
+            k, t, _ = x.shape
+            y = self.layernorm_before(x)
+            y = nn.functional.pad(y, (0, 0, 0, max(0, self.reach - t), 0, 0 if self.flat else max(0, near - k)))
+            parts = [x + a(y)[:k, :t] for a in ([self.attention, self.attention2] if self.flat else [self.attention])]
+            y = self.layernorm_after(torch.cat(parts, -1))
+            return sum(parts) / len(parts) + self.output(nn.functional.gelu(self.intermediate(y)))
+
+    class Block(nn.Module):
+        def __init__(self, gap):
+            super().__init__()
+            self.timelayer, self.instlayer = Layer(gap, True), Layer(1, False)
+
+        def forward(self, x):
+            return self.instlayer(self.timelayer(x))
+
+    class Embed(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.conv0 = nn.Conv2d(1, size // 2, 3, padding=(1, 0))
+            self.conv1 = nn.Conv2d(size // 2, size, (1, 12))
+            self.conv2 = nn.Conv2d(size, size, 3, padding=(1, 0))
+            self.norm = nn.LayerNorm(size)
+
+        def forward(self, x, piece=6000):      # (time, bins); two frames of overlap each side
+            return torch.cat([self.part(x[max(0, a - 2):a + piece + 2])[min(a, 2):][:piece]
+                              for a in range(0, len(x), piece)])
+
+        def part(self, x):
+            x = x[None, None]
+            for conv in (self.conv0, self.conv1, self.conv2):
+                x = nn.functional.elu(nn.functional.max_pool2d(conv(x), (1, 3)))
+            return self.norm(x[0, :, :, 0].T)
+
+    class Head(nn.Module):
+        def __init__(self, n):
+            super().__init__()
+            self.classifier = nn.Linear(4 * size, n)
+
+    class Net(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.embeddings = Embed()
+            self.encoder = nn.Module()
+            self.encoder.layers = nn.ModuleList([Block(2 ** i) for i in range(11)])
+            self.norm = nn.LayerNorm(size, eps=1e-5)
+            for name, n in (("beat", 1), ("downbeat", 1), ("section", 1), ("function", len(SECTION_NAMES))):
+                setattr(self, name + "_classifier", Head(n))
+
+        def forward(self, x):           # (instruments, time, bins)
+            x = torch.stack([self.embeddings(one) for one in x])
+            for layer in self.encoder.layers:
+                x = layer(x)
+            x = self.norm(x).permute(1, 0, 2).flatten(1)
+            return self.section_classifier.classifier(x)[:, 0], self.function_classifier.classifier(x)
+
+    net = Net()
+    net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True)["state_dict"], strict=True)
+    return net.eval()
+
+
+def section_cuts(edge):
+    """Frames where a section starts: the strongest point within 12 seconds each way."""
+    import numpy as np
+    from scipy.ndimage import maximum_filter1d
+    edge = np.where(edge == maximum_filter1d(edge, 97, mode="constant"), edge, 0)
+    peaks = np.flatnonzero((edge > 0) & (edge == maximum_filter1d(edge, 2401, mode="constant")))
+    total = np.concatenate([[0], np.cumsum(np.pad(edge.astype(np.float64), 1200))])
+    around = [(total[p + 2401] - total[p] - edge[p]) / 2400 for p in peaks]
+    return [int(p) for p, mean in zip(peaks, around) if edge[p] > mean]
+
+
+def model_sections(stems, device, models_dir):
+    """[start, end, name, how sure the start is] for each section the All-In-One model hears."""
+    import numpy as np
+    import torch
+    dev = "cuda" if device == "cuda" else "cpu"
+    bank = section_filterbank()
+    # The model learned from 16-bit stems, so match their rounding.
+    x = np.stack([drum_features(np.clip(np.round(mono(stems[k]) * 32767), -32768, 32767).astype(np.float32) / 32767, bank)
+                  for k in ("bass", "drums", "other", "vocals")])
+    x = torch.from_numpy(x).to(dev)
+    edge = name = 0
+    with torch.no_grad():
+        for path in section_weights(models_dir):
+            e, n = section_network(path).to(dev)(x)
+            edge, name = edge + e / len(SECTION_FILES), name + n / len(SECTION_FILES)
+        edge, name = torch.sigmoid(edge).cpu().numpy(), torch.softmax(name, 1).cpu().numpy()
+    cuts = [0, *[c for c in section_cuts(edge) if c > 0], len(edge)]
+    return [[a / 100, b / 100, SECTION_NAMES[int(name[a:b].mean(axis=0).argmax())],
+             round(float(edge[a]), 2) if a else 1.0]
+            for a, b in zip(cuts[:-1], cuts[1:]) if b > a]
+
+
+def join_sections(bars, model, segs, labels):
+    """Verse, chorus, intro and outro from the model; silences, builds and drops from the app.
+    Returns bar boundaries and one label for each section."""
+    n = len(bars) - 1
+    middle = lambda a, b: (bars[a] + bars[b]) / 2
+
+    def heard(t):
+        return next((m[2] for m in model if m[0] <= t < m[1]), model[-1][2])
+
+    def kept(s, label):
+        if label == "Silence":
+            return True
+        start, end = bars[s["a"]], bars[s["b"]]
+        open_time = sum(max(0, min(end, m[1]) - max(start, m[0])) for m in model
+                        if m[2] in ("inst", "solo", "break", "bridge"))
+        free = open_time >= 0.5 * (end - start)
+        return label == "Build" and (free or s["b"] - s["a"] <= 4) or label == "Drop" and free
+
+    edges = [min(range(n + 1), key=lambda k: abs(bars[k] - m[0])) for m in model]
+    firm, drops = set(), []
+    for s, label in zip(segs, labels):
+        if kept(s, label):
+            firm.add(s["a"])
+            if label == "Drop":
+                drops.append((s["a"], s["b"]))
+            else:
+                firm.add(s["b"])
+    cuts, used = set(firm), set()
+    for i in edges:
+        if 2 <= i <= n - 2 and all(abs(i - f) >= 2 for f in firm):
+            cuts.add(i)
+            used.add(i)
+    # A drop ends on the model's own edge when one was used a bar away, otherwise on its own.
+    for a, b in drops:
+        if not any(abs(c - b) < 2 and c >= a + 2 for c in used):
+            cuts.add(b)
+    bounds = sorted(cuts | {0, n})
+    names = []
+    for a, b in zip(bounds[:-1], bounds[1:]):
+        t = middle(a, b)
+        s, own = next((s, l) for s, l in zip(segs, labels) if bars[s["a"]] <= t < bars[s["b"]])
+        name = heard(t)
+        if own in ("Silence", "Build", "Drop") and kept(s, own):
+            names.append(own)
+        elif name in ("verse", "chorus"):
+            names.append(name.capitalize())
+        elif name in ("start", "intro"):
+            names.append("Intro")
+        elif name in ("end", "outro"):
+            names.append("Outro")
+        elif own == "Breakdown":
+            names.append(own)
+        else:
+            names.append({"break": "Breakdown", "bridge": "Bridge"}.get(name, "Instrumental"))
+    return bounds, names
+
+
 # --------------------------------------------------------------------------- motifs
 
 def motifs(other, bars, n_bars_min=3):
@@ -921,8 +1489,22 @@ def analyze(args):
     tempo = tempo_info(beats)
     beat_len = 60.0 / tempo["bpm"]
 
-    emit("hits", 0.5, "Detecting kicks, snares, hi-hats and bass notes")
-    events, hit_envs, kick_presence = instrument_hits(stems, n_out, ai_stems)
+    emit("hits", 0.5, "Detecting kicks, snares, toms, cymbals and bass notes")
+    events = None
+    if args.drums != "bands":
+        try:
+            drum_weights(args.models)  # a failed download is not a graphics card problem
+            events = with_processor(lambda d: drum_hits_ai(y_mix, stems, d, args.models, ai_stems),
+                                    device, "Drum detection")
+            events["bass"] = bass_hits(stems, n_out)
+            hit_envs = [hit_envelope(events[k], n_out) for k in ("kick", "snare", "hats")]
+            methods["drums"] = "adtof"
+        except Exception as exc:
+            events = None
+            note(f"Drum model unavailable ({type(exc).__name__}: {exc}); using frequency bands instead.")
+    if events is None:
+        events, hit_envs, _ = instrument_hits(stems, n_out, ai_stems)
+        methods["drums"] = "bands"
     curves = energy_curves(audio, stems, n_out)
     quiet = silences(curves["mix"], duration)
     vocal_spans, vocal_presence = vocal_activity(curves, n_out)
@@ -959,12 +1541,37 @@ def analyze(args):
     riser_bar = risers(stems["other"], n_out, bars)
     segs, labels = label_sections(bars, bounds, info, letters, vp_bar, kick_bar, snare_bar,
                                   riser_bar, quiet)
+    methods["sections"] = "energy"
+    if args.sections != "energy" and ai_stems:
+        try:
+            section_weights(args.models)
+            heard = with_processor(lambda d: model_sections(stems, d, args.models), device, "Section detection")
+            # Without a verse or chorus (most instrumentals) the app's own names say more.
+            if any(h[2] in ("verse", "chorus") for h in heard):
+                sure = dict(zip(bounds, conf))
+                for h in heard:
+                    i = int(np.argmin([abs(b - h[0]) for b in bars]))
+                    sure[i] = max(sure.get(i, 0), h[3])
+                bounds, labels = join_sections(bars, heard, segs, labels)
+                segs, _ = label_sections(bars, bounds, info, group_segments(feats, bounds), vp_bar, kick_bar,
+                                         snare_bar, riser_bar, quiet)
+                conf = [sure.get(b, 0.5) for b in bounds]
+                methods["sections"] = "all-in-one"
+        except Exception as exc:
+            note(f"Section model unavailable ({type(exc).__name__}: {exc}); using energy changes instead.")
+    # A snare roll that leads into a drop or chorus is a build, whatever the energy does.
+    for k in range(len(segs) - 1):
+        if (labels[k] in ("Instrumental", "Breakdown", "Bridge") and labels[k + 1] in ("Drop", "Chorus") and
+                snare_roll(events["snare"], bars[segs[k]["a"]], bars[segs[k]["b"]], beat_len, meter)):
+            labels[k] = "Build"
     sections, builds = [], []
     for k, (s, label) in enumerate(zip(segs, labels)):
         start, end = bars[s["a"]], bars[s["b"]]
         if label == "Drop" and k:
             start = refine_drop(start, events["kick"], events["bass"], beat_len)
             if sections:
+                if sections[-1]["label"] == "Build":
+                    builds[-1]["end"] = builds[-1]["drop"] = round(start, 3)
                 sections[-1]["end"] = round(start, 3)
         sections.append({"start": round(start, 3), "end": round(end, 3), "label": label,
                          "app": APP_LABEL[label], "group": s["group"],
@@ -972,13 +1579,12 @@ def analyze(args):
                          "energy": round(min(1.0, s["energy"]), 2),
                          "vocals": round(s["vocals"], 2), "bars": s["b"] - s["a"]})
         if label == "Build":
-            last_bar = max(start, end - beat_len * meter)
-            dense = sum(1 for t, _ in events["snare"] if last_bar <= t < end) / max(1, meter)
-            roll = s["snare_trend"] > 0.15 or dense >= 1.5
             builds.append({"start": round(start, 3), "end": round(end, 3),
-                           "riser": s["riser"] > 0.5, "roll": roll,
+                           "riser": s["riser"] > 0.5, "roll": False,
                            "drop": round(end, 3) if k + 1 < len(labels) and
                            labels[k + 1] in ("Drop", "Chorus") else None})
+    for b in builds:    # after drops have moved to their final place
+        b["roll"] = snare_roll(events["snare"], b["start"], b["end"], beat_len, meter)
     sections[0]["start"] = 0.0
     sections[-1]["end"] = round(duration, 3)
     drops = [s["start"] for s in sections if s["label"] == "Drop"]
@@ -1043,7 +1649,7 @@ def analyze(args):
     emit("done", 1.0, "Analysis complete")
 
 
-def check():
+def check(args):
     report = {}
     for name in ("numpy", "scipy", "librosa", "soundfile", "av", "torch", "demucs",
                  "beat_this", "faster_whisper"):
@@ -1058,30 +1664,48 @@ def check():
         report["cuda"] = bool(torch.cuda.is_available())
     except Exception:
         report["cuda"] = False
+    report["drum_model"] = bool(drum_weights(args.models, download=False))
+    report["section_model"] = bool(section_weights(args.models, download=False))
     print(json.dumps(report), flush=True)
 
 
 def prefetch(args):
+    failed = []
+
+    def missed(name, exc):
+        failed.append(name)
+        note(f"{name} model download failed: {exc}")
+
     emit("prefetch", 0.1, "Downloading the instrument separation model")
     try:
         from demucs.pretrained import get_model
         get_model("htdemucs")
     except Exception as exc:
-        note(f"Separation model download failed: {exc}")
+        missed("Separation", exc)
     emit("prefetch", 0.45, "Downloading the beat model")
     try:
         from beat_this.inference import Audio2Beats
         Audio2Beats(checkpoint_path="final0", device="cpu", dbn=False)
     except Exception as exc:
-        note(f"Beat model download failed: {exc}")
+        missed("Beat", exc)
+    emit("prefetch", 0.65, "Downloading the drum model")
+    try:
+        drum_weights(args.models)
+    except Exception as exc:
+        missed("Drum", exc)
+    emit("prefetch", 0.68, "Downloading the song section model")
+    try:
+        section_weights(args.models)
+    except Exception as exc:
+        missed("Section", exc)
     emit("prefetch", 0.7, "Downloading the lyrics model")
     try:
         from faster_whisper import WhisperModel
         WhisperModel(args.lyrics if args.lyrics != "off" else "small.en", device="cpu",
                      compute_type="int8", download_root=args.models)
     except Exception as exc:
-        note(f"Lyrics model download failed: {exc}")
-    emit("done", 1.0, "Models ready")
+        missed("Lyrics", exc)
+    emit("done", 1.0, "Not downloaded: " + ", ".join(failed) if failed else "Models ready")
 
 
 def main(argv=None):
@@ -1093,6 +1717,8 @@ def main(argv=None):
                    choices=["off", "tiny.en", "base.en", "small.en", "medium.en", "distil-large-v3"])
     p.add_argument("--no-stems", dest="stems", action="store_false")
     p.add_argument("--keep-stems")
+    p.add_argument("--drums", default="auto", choices=["auto", "bands"])
+    p.add_argument("--sections", default="auto", choices=["auto", "energy"])
     p.add_argument("--models", default=None)
     p.add_argument("--check", action="store_true")
     p.add_argument("--prefetch", action="store_true")
@@ -1102,7 +1728,7 @@ def main(argv=None):
         os.environ.setdefault("TORCH_HOME", os.path.join(args.models, "torch"))
         os.environ.setdefault("HF_HOME", os.path.join(args.models, "huggingface"))
     if args.check:
-        return check()
+        return check(args)
     if args.prefetch:
         return prefetch(args)
     if not args.audio or not args.out:

@@ -1,3 +1,4 @@
+import { deepAccents } from "./deep-core.js";
 export const genres = {
   Electronic:[.83,[18,16,79,25,76,19],["kick","bass","melody","vocals"],58],
   Rock:[.95,[25,26,18,74,80,16],["snare","melody","kick","vocals"],60],
@@ -114,6 +115,8 @@ export function classify(cues,g,manual){
     return {...c,label:soft(g)||g==="Cinematic"?"Crest":"Chorus"};
   });
 }
+// Sections the user set by hand, in the show or in the analysis itself.
+export const ownSections=s=>s.master.musicSections||(s.analysis?.map?.manual?s.analysis.map.cues:undefined);
 export function stageOptions(s,$){
   const genre=$("sgGenre").value;
   const g=genre==="Auto"?suggest(s.analysis,s.master.bpm):genre;
@@ -123,8 +126,8 @@ export function stageOptions(s,$){
 }
 export function stageCues(plan,cues,o,$,s){
   const raw=s.master.musicSections||s.analysis.map?.cues||s.masterShow.sections;
-  const mapped=classify(raw,o.g,s.master.musicSections);
-  if(!s.master.musicSections&&mapped.some((r,i)=>r.label!==raw[i].label))
+  const mapped=classify(raw,o.g,ownSections(s));
+  if(!ownSections(s)&&mapped.some((r,i)=>r.label!==raw[i].label))
     plan.stageSections=mapped.map(({start,end,label})=>({start,end,label}));
   return cues.map(c=>({...c,label:mapped[raw.indexOf(c.origin)]?.label||c.label}));
 }
@@ -355,6 +358,16 @@ export function supportSolo(models,primary,turn,space){
   });
 }
 
+// Deep analysis hears each instrument. Standard analysis only has three pitch ranges
+// (low, middle, high), so there the nearest range stands in for the instrument.
+const accentCurves=new WeakMap();
+export function accentCurve(a,channel){
+  if(!a.deep)return a.hits[{kick:0,bass:0,snare:2,melody:1,vocals:1}[channel]];
+  if(channel==="kick"||channel==="snare")return a.hits[channel==="kick"?0:1];
+  if(!accentCurves.has(a.deep))accentCurves.set(a.deep,{});
+  return accentCurves.get(a.deep)[channel]??=deepAccents(a.deep,channel,a.hits[0].length);
+}
+
 export function roleClip({s,o,row,trees,take,index,peak,quiet,beat,layer,speed,leadNo,landing}){
   const [,pool,roles,panel]=genres[o.g];
   const {start,end}=row;
@@ -395,8 +408,7 @@ export function roleClip({s,o,row,trees,take,index,peak,quiet,beat,layer,speed,l
     room-=accentWindow(at,until,roles[(leadNo+n)%roles.length],room);
   }
   function accentWindow(start,end,channel,limit){
-    const band={kick:0,bass:0,snare:2,melody:1,vocals:1}[channel];
-    const hits=s.analysis.hits[band], candidates=[];
+    const hits=accentCurve(s.analysis,channel), candidates=[];
     for(let f=start;f<end-4;f++){
       if(hits[f]>.45-o.response*.0039&&hits[f]>=(hits[f-1]||0)&&hits[f]>(hits[f+1]||0))candidates.push(f);
     }

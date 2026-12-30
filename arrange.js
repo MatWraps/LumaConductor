@@ -755,7 +755,7 @@ export function setupPicking(){
   $("closeImpact").onclick=()=>$("impactDialog").close();
   const high=$("highlight"),root=$("lanes");
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape"&&root.classList.contains("highlighting")){
+    if(e.key==="Escape"&&root.classList.contains("highlighting")&&!document.querySelector("dialog[open]")){
       root.onpointercancel?.();enable(false);
     }
   });

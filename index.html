@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>LumaConductor 4.0.3 · Auto Generate</title>
+    <title>LumaConductor 4.1.0 · Auto Generate</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
@@ -24,7 +24,7 @@
         >
           <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
           <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
-        >LumaConductor <small>4.0.3</small>
+        >LumaConductor <small>4.1.0</small>
       </div>
       <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
         >User guide ↗</a
@@ -91,8 +91,9 @@
             ><button id="models"></button
             ><button
               id="expand"
-              title="Toggle full screen"
-              aria-label="Toggle full screen"
+              title="Fill the window with the preview"
+              aria-label="Fill the window with the preview"
+              aria-pressed="false"
             >
               ⛶
             </button>
@@ -165,6 +166,13 @@
               <input id="offset" type="number" min="0" max="2000" step="1" />
               ms</label
             >
+            <button id="fullSidebar" hidden aria-controls="sidePanel">Show sidebar</button
+            ><button
+              id="expandTimeline"
+              title="Fill the window with the timeline"
+              aria-label="Fill the window with the timeline"
+              aria-pressed="false"
+            >⛶</button>
           </div>
           <div class="row tools">
             <button id="addLayer">＋ Layer</button
@@ -201,6 +209,16 @@
           <div id="clipNote">
             Ctrl + wheel to zoom · Shift + wheel to pan · Double-click to edit
           </div>
+          <div id="fixAlert" hidden role="alert"><span id="fixAlertText"></span> <button id="fixRetry">Save again</button></div>
+          <div id="fixBar" hidden role="toolbar" aria-label="Correct the analysis">
+            <b>Correcting</b>
+            <button id="fixUndo">Undo</button><button id="fixRedo">Redo</button>
+            <button id="fixEdit">Edit section</button
+            ><button id="fixSplit" title="Split the section at the playhead">Split at playhead</button
+            ><button id="fixDelete">Delete</button>
+            <span id="fixHint" role="status"></span><small id="fixState" role="status"></small>
+            <button id="fixReset">Reset all…</button><button id="fixDone" class="primary">Done</button>
+          </div>
           <div
             id="scroll"
             aria-label="Timeline, Control and wheel to zoom, Shift and wheel to pan"
@@ -212,7 +230,7 @@
                   aria-label="Seek through the song"
                   tabindex="0"
                 ></canvas>
-                <canvas id="deepLanes" hidden aria-label="Deep analysis rows. Click to seek."></canvas>
+                <div id="deepLanes" hidden aria-label="Deep analysis rows. Click to seek."><canvas id="deepCanvas"></canvas></div>
                 <div id="ruler"></div><div id="soundTrack" hidden></div>
               </div>
               <div id="lanes"></div>
@@ -325,7 +343,8 @@
             <progress id="deepProgress" max="1" value="0" hidden></progress>
             <div class="row mini">
               <button id="deepRun" class="primary" disabled>Analyze song</button
-              ><button id="deepCancel" hidden>Cancel</button>
+              ><button id="deepCancel" hidden>Cancel</button
+              ><button id="fixStart" hidden title="Fix wrong sections and drum hits. Your corrections are remembered for this song.">Correct…</button>
             </div>
             <dl id="deepSummary" hidden></dl>
             <details id="deepLanesBox">
@@ -551,6 +570,26 @@
         <div class="grow"></div>
         <button id="musicApply" class="primary">Apply</button>
       </div>
+    </dialog>
+    <dialog id="fixDialog">
+      <div class="row">
+        <h2>Correct section</h2>
+        <button id="fixCancel">Cancel</button>
+      </div>
+      <p>Remembered for this song, even if you analyze it again.</p>
+      <div class="fields">
+        <label>Section type<select id="fixLabel"></select></label>
+        <label title="Sections that sound alike share a letter">Repeat letter<input id="fixGroup" maxlength="12" /></label>
+      </div>
+      <div class="fields">
+        <label>Start · seconds<input type="number" step=".025" min="0" id="fixFrom" /></label>
+        <label>End · seconds<input type="number" step=".025" min="0" id="fixTo" /></label>
+      </div>
+      <div class="row">
+        <button id="fixPrev">Merge into previous</button><button id="fixNext">Merge into next</button>
+      </div>
+      <p id="fixError" role="alert"></p>
+      <div class="row"><div class="grow"></div><button id="fixSave" class="primary">Save</button></div>
     </dialog>
     <dialog id="editor">
       <div class="scopeHint" id="baseImpact"></div><h2 id="editTitle">Edit scene</h2>

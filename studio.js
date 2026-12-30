@@ -508,11 +508,13 @@ function setupStudio() {
   setupConductor();
 }
 
+// At least 40 pixels a second at full zoom, however long the song is.
+const zoomLimit = () => Math.max(16, (40 * (session.track?.duration || 0)) / Math.max(1, $("scroll").clientWidth));
 function zoomWidth() {
   $("tracks").style.width = session.zoom * 100 + "%";
   $("zoom").textContent = +session.zoom.toFixed(2) + "×";
   $("less").disabled = session.zoom <= 1;
-  $("more").disabled = session.zoom >= 16;
+  $("more").disabled = session.zoom >= zoomLimit();
 }
 function setupWorkspace() {
   const tabs = [...document.querySelectorAll(".panelTabs button")];
@@ -549,7 +551,7 @@ function setupWorkspace() {
     }
   }
   function magnify(value, x) {
-    const next = Math.max(1, Math.min(16, value));
+    const next = Math.max(1, Math.min(zoomLimit(), value));
     if (next === session.zoom) return;
     const fraction =
       x == null

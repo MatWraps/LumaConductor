@@ -6,6 +6,14 @@
   margin: 2px 0 0;
   cursor: pointer;
 }
+#deepLanes {
+  position: relative;
+}
+#deepCanvas {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}
 #deepLanes[hidden] {
   display: none;
 }
@@ -171,4 +179,44 @@
 }
 .rulesGroup select {
   width: 100%;
+}
+#fixBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin: 4px 0;
+  padding: 5px 9px;
+  background: #14323a;
+  border: 1px solid #287a71;
+  border-radius: 8px;
+  font-size: 12px;
+}
+#fixAlert {
+  flex: none;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px solid #a5563f;
+  border-radius: 8px;
+  background: #3b211c;
+  color: #ffd2c4;
+  font-size: 12px;
+}
+#fixAlert[hidden],
+#fixBar[hidden] {
+  display: none;
+}
+#fixBar button {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+#fixHint {
+  flex: 1 1 220px;
+  color: #b9e6df;
+}
+#deepLanes.fixing {
+  cursor: crosshair;
+  touch-action: none;
+  outline: 1px solid #287a71;
 }

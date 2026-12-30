@@ -834,7 +834,7 @@ async function post(url, body, id = "") {
     body,
   });
   const result = await res.json();
-  if (!res.ok) throw Error(result.error || "Export failed.");
+  if (!res.ok) throw Object.assign(Error(result.error || "Export failed."), { refused: true });
   return result;
 }
 import { preflight } from "./projects.js";
@@ -1290,10 +1290,6 @@ export function startApp() {
     $("editor").close();
     update();
   };
-  $("expand").onclick = () =>
-    document.fullscreenElement
-      ? document.exitFullscreen()
-      : document.querySelector(".stage").requestFullscreen();
   $("render").oncancel = (e) => {
     if (session.rendering) e.preventDefault();
   };

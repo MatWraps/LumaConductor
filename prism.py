@@ -54,7 +54,7 @@ ASSETS = {
     "quick.html",
     "guide.html",
     "stage.js", "stage-ui.js", "composer.js", "composer.css", "deep-core.js",
-    "deep.js",
+    "deep.js", "corrections.js", "correct.js",
     "rules-core.js",
     "rules.js",
     "settings.js",
@@ -468,6 +468,7 @@ DEEP_JSON = {
     "/deep/status": lambda r: deep.job_status(),
     "/deep/cancel": lambda r: deep.cancel_analysis(),
     "/deep/cached": deep.cached,
+    "/deep/corrections": deep.corrections,
     "/updates": deep.check_updates,
 }
 

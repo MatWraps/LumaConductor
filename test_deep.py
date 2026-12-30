@@ -180,8 +180,66 @@ class CacheTest(Base):
         folder.mkdir(parents=True)
         (folder / f"{digest}-v{svc.ANALYSIS_VERSION}-small.en.json").write_text('{"format":"LumaAnalysis/1"}')
         self.assertIn(b"LumaAnalysis", svc.cached({"hash": digest}))
+        lyrics = svc.settings_view()["analysis"]["lyrics"]
+        (folder / f"{digest}-v{svc.ANALYSIS_VERSION}-{lyrics}.json").write_text('{"mine":1}')
+        other = folder / f"{digest}-v{svc.ANALYSIS_VERSION}-{'off' if lyrics != 'off' else 'tiny.en'}.json"
+        other.write_text('{"other":1}')
+        os.utime(other, (2e9, 2e9))
+        self.assertIn(b"mine", svc.cached({"hash": digest}))   # the current lyrics setting beats a newer file
         with self.assertRaises(ValueError):
             svc.cached({"hash": "../../etc"})
+
+    def test_older_analysis_still_opens(self):
+        digest = "cd" * 32
+        folder = svc.location("analysis")
+        folder.mkdir(parents=True)
+        (folder / f"{digest}-v1-small.en.json").write_text("old")
+        self.assertEqual(svc.cached({"hash": digest}), b"old")
+        (folder / f"{digest}-v{svc.ANALYSIS_VERSION}-small.en.json").write_text("new")
+        self.assertEqual(svc.cached({"hash": digest}), b"new")
+
+    def test_corrections_survive_and_never_clobber(self):
+        digest = "ef" * 32
+        self.assertEqual(svc.corrections({"hash": digest})["rev"], 0)
+        fixes = {"sections": [{"start": 0, "end": 4.5, "label": "Verse", "group": "A"},
+                              {"start": 4.5, "end": 10.25, "label": "Drop", "group": "B"}],
+                 "hits": {"snare": {"add": [[1.5, 0.8]], "cut": [2.25]}}}
+        self.assertEqual(svc.corrections({"hash": digest, "rev": 0, "fixes": fixes}), {"rev": 1})
+        self.assertEqual(svc.corrections({"hash": digest})["fixes"], fixes)
+        self.assertIsNone(svc.cached({"hash": digest}))          # never mistaken for an analysis
+        # The same save again (its first reply was lost) is fine. A different one is not.
+        self.assertEqual(svc.corrections({"hash": digest, "rev": 0, "fixes": fixes}), {"rev": 1})
+        with self.assertRaisesRegex(ValueError, "another window"):
+            svc.corrections({"hash": digest, "rev": 0, "fixes": {"sections": None, "hits": {}}})
+        path = svc.location("analysis") / f"{digest}-corrections.json"
+        path.write_text("damaged")
+        for req in ({"hash": digest}, {"hash": digest, "rev": 0, "fixes": fixes}):
+            with self.assertRaisesRegex(ValueError, "could not be read"):
+                svc.corrections(req)
+        self.assertEqual(path.read_text(), "damaged")
+
+    def test_corrections_are_checked(self):
+        digest = "0f" * 32
+        row = {"start": 0, "end": 5, "label": "Verse", "group": "A"}
+        bad = [None, [], {"sections": []}, {"sections": [dict(row, label="Nope")]},
+               {"sections": [dict(row, start=1)]}, {"sections": [row, dict(row, start=6, end=8)]},
+               {"sections": [dict(row, end=float("nan"))]}, {"sections": [dict(row, end=True)]},
+               {"hits": {"bells": {"add": [], "cut": []}}}, {"hits": {"kick": {"add": [[1]], "cut": []}}},
+               {"hits": {"kick": {"add": [[1, 2]], "cut": []}}}, {"hits": {"kick": {"add": []}}}]
+        for fixes in bad:
+            with self.assertRaises(ValueError, msg=str(fixes)):
+                svc.corrections({"hash": digest, "rev": 0, "fixes": fixes})
+        with self.assertRaises(ValueError):
+            svc.corrections({"hash": "../../etc"})
+        self.assertFalse((svc.location("analysis") / f"{digest}-corrections.json").exists())
+
+    def test_drum_model_status_is_live(self):
+        with patch.object(svc, "_gpu", lambda: None):
+            self.assertFalse(svc.pack_status()["components"]["drum_model"])
+            model = svc._pack() / "models" / "adtof" / "adtof_frame_rnn.pth"
+            model.parent.mkdir(parents=True)
+            model.touch()
+            self.assertTrue(svc.pack_status()["components"]["drum_model"])
 
     def test_requires_pack(self):
         with self.assertRaisesRegex(ValueError, "Install the Analysis Pack"):

@@ -2,7 +2,8 @@
 // session, draw the analysis rows under the waveform and add xLights timing tracks.
 import { session as s } from "./session.js";
 import { $, info, update, draw, seek, clock, post } from "./app.js";
-import { refineAnalysis, validDeep, deepHits, gridFrom, summary, deepTracks, TRACKS } from "./deep-core.js";
+import { refineAnalysis, validDeep, aiDrums, deepHits, gridFrom, summary, deepTracks, TRACKS } from "./deep-core.js";
+import { fixing, fixView, fixPicked, fixSummary, resetFixes, loadFixes, withFixes, setupCorrect } from "./correct.js";
 
 const LANES = [
   ["sections", "Sections", true],
@@ -11,6 +12,8 @@ const LANES = [
   ["kick", "Kick", true],
   ["snare", "Snare and clap", true],
   ["hats", "Hi-hats", false],
+  ["cymbals", "Cymbals", false],
+  ["toms", "Toms", false],
   ["bass", "Bass notes", false],
   ["melody", "Melody", false],
   ["vocals", "Vocals and lyrics", true],
@@ -22,7 +25,7 @@ const SECTION_COLORS = {
   Chorus: "#e5577a", Drop: "#ff3d6e", Breakdown: "#5ec7a5", Bridge: "#9b7be0",
   Instrumental: "#4fb3c8", Outro: "#7a7f9e", Silence: "#2a2d3c",
 };
-const LANE_H = 13;
+const rowHeight = () => (fixing() ? 20 : 13);   // taller rows are easier to hit with the mouse
 let lanesOn = new Set(LANES.filter((l) => l[2]).map((l) => l[0]));
 let poll = 0, track = null, digest = "", drawnKey = "", settings = null;
 
@@ -53,15 +56,16 @@ function showSummary(d) {
     ...(d.review ? [
       ["Timing", d.review.support ? "Steady pulse detected · following live beat times" : "Following performed beats"],
       ...(d.review.originalMeter!==d.meter ? [["Meter corrected",d.review.originalMeter+"/4 → "+d.meter+"/4"]] : []),
-      ["Drums", d.review.filtered + " weak detections removed"],
+      ...(aiDrums(d) ? [] : [["Drums", d.review.filtered + " weak detections removed"]]),
       ...d.review.changes.map(([a,b])=>["Drop adjusted", a.toFixed(3)+" → "+b.toFixed(3)+" s"]),
     ] : []),
     ["Key", m.key + (m.keyChanges ? " · " + m.keyChanges + " key change" + (m.keyChanges > 1 ? "s" : "") : "")],
     ["Sections", m.sections + " · " + m.parts],
+    ...(fixSummary() ? [["Your corrections", fixSummary()]] : []),
     ["Builds / drops", m.builds + " / " + m.drops],
     ["Lyrics", m.words ? m.words + " words with timing" : "None found"],
     ["Motifs", m.motifs ? m.motifs + " repeating riffs" : "None found"],
-    ["Method", m.stems + " · " + m.beats + (m.seconds ? " · " + Math.round(m.seconds) + " s" : "")],
+    ["Method", m.stems + " · " + m.beats + " · " + m.drums + (m.seconds ? " · " + Math.round(m.seconds) + " s" : "")],
   ];
   box.replaceChildren(...rows.flatMap(([k, v]) => {
     const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -79,7 +83,7 @@ export function applyDeep(d, { quiet = false } = {}) {
     return false;
   }
   const frames = Math.ceil(s.track.duration * 40);
-  d = refineAnalysis(d);
+  d = withFixes(refineAnalysis(d));
   delete s.master.stageSections;
   a.deep = d;
   a.hits = deepHits(d, frames);
@@ -94,16 +98,35 @@ export function applyDeep(d, { quiet = false } = {}) {
   showSummary(d);
   $("composer").dispatchEvent(new Event("analysisApplied"));
   $("deepRun").textContent = "Analyze again";
-  setStatus("Deep analysis in use. Music sections, hits and the beat grid now come from it.");
+  setStatus("Deep analysis in use. Music sections, hits and the beat grid now come from it." +
+    (fixSummary() ? " Your corrections are applied." : "") +
+    (s.master.musicSections ? " The Music row keeps its own edits." : "") +
+    (aiDrums(d) ? "" : " Analyze again to try the newer drum detection."));
   if (!quiet) info("Deep analysis applied · " + summary(d).sections + " sections · " + grid.bpm + " BPM");
   requestAnimationFrame(draw);
   return true;
+}
+
+// The same analysis after a correction. The tempo and first beat stay as they are.
+function applyFixed(d, sections) {
+  const a = s.analysis;
+  if (sections)
+    for (const c of [s.master, s.cfg, ...s.versions]) if (c) delete c.stageSections;
+  a.deep = d;
+  a.hits = deepHits(d, Math.ceil(s.track.duration * 40));
+  a.key = null;
+  update();
+  drawnKey = "";
+  showSummary(d);
+  $("composer").dispatchEvent(new Event("analysisApplied"));
+  draw();
 }
 
 // Called by setTrack whenever a new recording is loaded.
 export function deepTrackChanged(file) {
   track = s.track; digest = "";
   clearInterval(poll);
+  resetFixes();
   $("deepCancel").hidden = true;
   $("deepLanes").hidden = true;
   showSummary(null);
@@ -118,6 +141,8 @@ export function deepTrackChanged(file) {
   hashFile(file).then(async (h) => {
     if (s.track !== mine) return;
     digest = h;
+    await loadFixes(h, () => s.track === mine);
+    if (s.track !== mine) return;
     const found = await call("deep/cached", { hash: h }).catch(() => null);
     if (s.track !== mine) return;
     if (validDeep(found) && (settings?.analysis?.autoApply ?? true)) {
@@ -152,8 +177,6 @@ async function refreshPack() {
 async function run() {
   if ($("deepRun").dataset.mode === "install") return openPack();
   if (!s.song || s.silent) return;
-  if ((s.master?.musicSections || s.cfg?.musicSections) &&
-      !confirm("Replace your edited music sections with the new analysis?")) return;
   const res = await fetch("/deep/start", {
     method: "POST",
     headers: { "X-Luma": "1", "X-Name": encodeURIComponent(s.song.name).slice(0, 200) },
@@ -197,7 +220,7 @@ function watch() {
 function laneItems(id, d) {
   switch (id) {
     case "sections": return d.sections.map((x) => ({ a: x.start, b: x.end, label: x.label + " " + x.group,
-      color: SECTION_COLORS[x.label] || "#777", tip: `${x.label} ${x.group} · ${clock(x.start)}–${clock(x.end)} · ${x.bars} bars · confidence ${Math.round(x.confidence * 100)}%` }));
+      color: SECTION_COLORS[x.label] || "#777", tip: `${x.label} ${x.group} · ${clock(x.start)}–${clock(x.end)} · ${x.bars} bars · ${x.fixed ? "corrected by you" : "confidence " + Math.round(x.confidence * 100) + "%"}` }));
     case "beats": {
       const downs = new Set(d.downbeats.map((t) => Math.round(t * 100)));
       return d.beats.map((t) => ({ a: t, tick: downs.has(Math.round(t * 100)) ? 1 : 0.45, color: downs.has(Math.round(t * 100)) ? "#d7dcff" : "#646a8c" }));
@@ -207,9 +230,9 @@ function laneItems(id, d) {
         color: "#f08a3c", ramp: true, tip: `Build ${clock(x.start)}–${clock(x.end)}${x.drop != null ? " → drop at " + clock(x.drop) : ""}` })),
       ...(d.drops || []).map((t) => ({ a: t, tick: 1, color: "#ff3d6e", wide: 3, tip: "Drop at " + clock(t) })),
     ];
-    case "kick": case "snare": case "hats":
+    case "kick": case "snare": case "hats": case "cymbals": case "toms":
       return (d.events?.[id] || []).map(([t, v]) => ({ a: t, tick: 0.35 + 0.65 * v,
-        color: { kick: "#ff7a59", snare: "#ffd166", hats: "#9be7ff" }[id] }));
+        color: { kick: "#ff7a59", snare: "#ffd166", hats: "#9be7ff", cymbals: "#e8f7ff", toms: "#c9a0ff" }[id] }));
     case "bass": return (d.notes?.bass || []).map((x) => ({ a: x.start, b: x.end, pitch: x.midi, lo: 28, hi: 60, color: "#7cf5b4", tip: "Bass " + x.name }));
     case "melody": return (d.notes?.melody || []).map((x) => ({ a: x.start, b: x.end, pitch: x.midi, lo: 48, hi: 86, color: "#c39bff", tip: "Melody " + x.name }));
     case "vocals": return [
@@ -224,28 +247,33 @@ function laneItems(id, d) {
 }
 
 export function drawDeep() {
-  const c = $("deepLanes"), d = s.analysis?.deep;
+  const c = $("deepLanes"), d = fixView() || s.analysis?.deep, LANE_H = rowHeight();
   if (!c || c.hidden || !d) return;
   const lanes = LANES.filter((l) => lanesOn.has(l[0]));
   c.style.height = Math.max(LANE_H, lanes.length * LANE_H) + "px";
-  const w = c.clientWidth, h = lanes.length * LANE_H;
-  const key = [w, h, [...lanesOn].join(), d.duration, d.seconds, s.zoom].join("|");
-  if (key === drawnKey || !w) return;
+  const w = c.clientWidth, h = lanes.length * LANE_H, pane = $("scroll"), canvas = $("deepCanvas");
+  // Draw what is on screen plus a margin. A canvas as wide as a zoomed song would be blurred or refused.
+  const seen = Math.max(0, pane.scrollLeft), left = Math.max(0, seen - 400), wide = Math.min(w - left, seen - left + pane.clientWidth + 400);
+  const key = [w, h, left, seen, wide, [...lanesOn].join(), d.duration, d.seconds, s.zoom].join("|");
+  if (key === drawnKey || !w || wide <= 0) return;
   drawnKey = key;
-  const r = Math.min(2, devicePixelRatio, 16000 / Math.max(1, w));
-  c.width = Math.round(w * r); c.height = Math.round(h * r);
-  const g = c.getContext("2d");
+  const r = Math.min(2, devicePixelRatio);
+  canvas.width = Math.round(wide * r); canvas.height = Math.round(h * r);
+  canvas.style.cssText = `left:${left}px;width:${wide}px;height:${h}px`;
+  const g = canvas.getContext("2d");
   g.setTransform(r, 0, 0, r, 0, 0);
-  g.clearRect(0, 0, w, h);
-  const X = (t) => (w * t) / s.track.duration;
+  g.clearRect(0, 0, wide, h);
+  const X = (t) => (w * t) / s.track.duration - left;
   g.font = "9px Segoe UI,sans-serif";
   g.textBaseline = "middle";
   lanes.forEach(([id, name], row) => {
     const y = row * LANE_H;
     g.fillStyle = row % 2 ? "#ffffff07" : "#ffffff03";
-    g.fillRect(0, y, w, LANE_H);
-    for (const it of laneItems(id, d)) {
+    g.fillRect(0, y, wide, LANE_H);
+    const items = laneItems(id, d);
+    for (const it of items) {
       const x = X(it.a);
+      if (x > wide || (it.b !== undefined ? X(it.b) : x + 4) < 0) continue;
       g.fillStyle = it.color;
       if (it.tick !== undefined) {
         const th = (LANE_H - 2) * it.tick;
@@ -263,18 +291,27 @@ export function drawDeep() {
         }
         g.fillRect(x, y + 1, len - 1, LANE_H - 2);
         g.globalAlpha = 1;
-        if (it.label && len > g.measureText(it.label).width + 6) {
+        const at = Math.max(x, seen - left);   // keep the name of a long section in view
+        if (it.label && x + len - at > g.measureText(it.label).width + 6) {
           g.fillStyle = "#0d0f17";
-          g.fillText(it.label, x + 3, y + LANE_H / 2 + 0.5);
+          g.fillText(it.label, at + 3, y + LANE_H / 2 + 0.5);
         }
       }
+    }
+    const mark = fixPicked();
+    if (mark?.lane === id) {
+      g.fillStyle = "#ffffff"; g.strokeStyle = "#ffffff";
+      const one = id === "sections" && d.sections[mark.i];
+      if (one) g.strokeRect(X(one.start) + 0.5, y + 0.5, Math.max(2, X(one.end) - X(one.start) - 2), LANE_H - 1);
+      if (mark.b !== undefined) { g.globalAlpha = 0.18; g.fillRect(X(mark.a), y, X(mark.b) - X(mark.a), LANE_H); g.globalAlpha = 1; }
+      for (const t of mark.times || []) g.fillRect(X(t) - 1, y, 3, LANE_H);
     }
     // Lane names for rows without their own labels, placed in empty space only.
     if (!["sections", "builds", "key", "motifs"].includes(id)) {
       g.fillStyle = "#ffffff4d";
-      const busy = laneItems(id, d).map((it) => [X(it.a) - 2, X(it.b ?? it.a) + 2]);
+      const busy = items.map((it) => [X(it.a) - 2, X(it.b ?? it.a) + 2]);
       const width = g.measureText(name).width + 8;
-      for (let x = 4; x < w; x += 900)
+      for (let x = 4 + 900 * Math.ceil(left / 900) - left; x < wide; x += 900)
         if (!busy.some(([a, b]) => b > x && a < x + width)) g.fillText(name, x, y + LANE_H / 2 + 0.5);
     }
   });
@@ -284,7 +321,7 @@ function hover(e) {
   const d = s.analysis?.deep, c = $("deepLanes");
   if (!d) return;
   const lanes = LANES.filter((l) => lanesOn.has(l[0]));
-  const lane = lanes[Math.floor(e.offsetY / LANE_H)];
+  const lane = lanes[Math.floor(e.offsetY / rowHeight())];
   if (!lane) return;
   const t = (e.offsetX / c.clientWidth) * s.track.duration;
   const slack = (6 / c.clientWidth) * s.track.duration;
@@ -342,12 +379,15 @@ async function openPack() {
     : "No NVIDIA graphics card found. Analysis runs on the processor and takes a few minutes per song.";
   $("packSize").textContent = st.download;
   $("packState").textContent = st.ready
-    ? "Installed" + (st.variant ? " · " + { cuda: "NVIDIA GPU", cpu: "processor", mps: "Apple" }[st.variant] : "")
+    ? "Installed" + (st.variant ? " · " + { cuda: "NVIDIA GPU", cpu: "processor", mps: "Apple" }[st.variant] : "") +
+      (st.install.message?.startsWith("Not downloaded") ? " · " + st.install.message : "")
     : st.install.error ? "Install failed: " + st.install.error : "Not installed";
   const comps = st.components || {};
   $("packParts").textContent = st.ready ? [
     comps.demucs ? "✓ Instrument separation" : "✗ Instrument separation (basic fallback)",
     comps.beat_this ? "✓ AI beat tracking" : "✗ AI beat tracking (classic fallback)",
+    comps.drum_model ? "✓ AI drum detection" : "AI drum detection downloads with the next analysis",
+    comps.section_model ? "✓ AI song sections" : "AI song sections download with the next analysis",
     comps.faster_whisper ? "✓ Lyrics" : "✗ Lyrics",
   ].join(" · ") : "";
   $("packInstall").textContent = st.ready ? "Reinstall" : "Install";
@@ -400,7 +440,19 @@ export function setupDeep() {
   $("packLocations").onclick = () => { $("packDialog").close(); $("openSettings").click(); };
   const c = $("deepLanes");
   c.onpointermove = hover;
-  c.onpointerdown = (e) => seek((e.offsetX / c.clientWidth) * s.track.duration);
+  c.onpointerdown = (e) => { if (!fixing()) seek((e.offsetX / c.clientWidth) * s.track.duration); };
+  $("scroll").addEventListener("scroll", () => requestAnimationFrame(drawDeep));
+  setupCorrect({
+    lanes: () => LANES.filter((l) => lanesOn.has(l[0])),
+    height: rowHeight,
+    redraw: () => { drawnKey = ""; drawDeep(); },
+    apply: applyFixed,
+    showRows: () => {
+      if (lanesOn.has("sections")) return;
+      lanesOn.add("sections");
+      laneToggles();
+    },
+  });
   new ResizeObserver(() => { drawnKey = ""; drawDeep(); }).observe(c);
   call("settings").then((v) => (settings = v)).catch(() => {});
   if (track !== s.track) deepTrackChanged(s.song);

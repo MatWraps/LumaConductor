@@ -82,7 +82,7 @@ Load the recording, or choose **+ Animation** and set a duration and tempo for a
 
 ## Edit the timeline
 
-Use Ctrl + wheel to zoom and Shift + wheel to pan. Drag the divider above the timeline to give it more room. Move clips by dragging their bodies. Delete a selected clip to leave space for another. Ctrl+Z undoes a timeline edit.
+Use Ctrl + wheel to zoom and Shift + wheel to pan. Drag the divider above the timeline to give it more room, or press ⛶ at its top right to fill the browser window with it. **Show sidebar** brings the effects back there, and Esc returns. The ⛶ on the preview does the same for the preview, where Space plays and pauses. Move clips by dragging their bodies. Delete a selected clip to leave space for another. Ctrl+Z undoes a timeline edit.
 
 Drag the upper corners of a clip for fades. Double-click for precise times, curves and motion speed. Try Half for two passes where you previously saw four. Use a crossfade between adjacent base scenes for continuous motion. Music-driven effects use the recording's timing.
 

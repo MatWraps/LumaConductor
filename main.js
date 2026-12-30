@@ -53,7 +53,7 @@ import { setupPicking } from "./arrange.js";
 
 function setupWorkspaceModes(){
   const root=document.body;
-  let ready=false;
+  let ready=false,filled=null,sidebarBefore=null,scrolled=0;
   const read=key=>{try{return localStorage.getItem("luma."+key)??prefs.workspace?.[key]??null}catch{return prefs.workspace?.[key]??null}};
   const save=(key,v)=>{
     if(!ready)return;
@@ -63,10 +63,45 @@ function setupWorkspaceModes(){
   function panel(hide){
     $("sidePanel").hidden=hide;
     root.classList.toggle("wide",hide);
-    $("togglePanel").textContent=hide?"Show sidebar":"Hide sidebar";
-    $("togglePanel").setAttribute("aria-expanded",String(!hide));
-    save("collapsed",String(hide));
+    for(const id of ["togglePanel","fullSidebar"]){
+      $(id).textContent=hide?"Show sidebar":"Hide sidebar";
+      $(id).setAttribute("aria-expanded",String(!hide));
+    }
+    // A view that fills the window opens without the sidebar. That is not the user's saved choice.
+    if(sidebarBefore===null)save("collapsed",String(hide));
     requestAnimationFrame(draw);
+  }
+  // The timeline or the preview fills the browser window. The window itself keeps its size, and
+  // dialogs and messages still work. The other one keeps drawing out of sight, because thumbnails,
+  // recording and the timeline's own measurements need it.
+  const views={timeline:["expandTimeline","timelineFull"],preview:["expand","previewFull"]};
+  function fill(view){
+    if(view===filled)return;
+    const pane=$("scroll"),place=pane.scrollLeft/Math.max(1,$("tracks").clientWidth);
+    if(view){
+      sidebarBefore=$("sidePanel").hidden;
+      scrolled=window.scrollY;
+      root.classList.add(views[view][1]);
+      panel(true);
+    }else{
+      const hide=sidebarBefore;
+      root.classList.remove(views[filled][1]);
+      panel(hide);
+      sidebarBefore=null;
+      window.scrollTo(0,scrolled);
+    }
+    filled=view;
+    for(const [key,[id]] of Object.entries(views)){
+      const b=$(id),open=key===view,name=open?"Exit full view":"Fill the window with the "+key;
+      b.textContent=open?"⛶ Exit full view":"⛶";
+      b.title=name;
+      b.setAttribute("aria-label",name);
+      b.setAttribute("aria-pressed",String(open));
+    }
+    $("fullSidebar").hidden=view!=="timeline";
+    const settle=()=>{pane.scrollLeft=place*$("tracks").clientWidth;draw()};
+    settle();
+    requestAnimationFrame(settle);
   }
   function tracks(all){
     root.classList.toggle("seeAll",all);
@@ -91,7 +126,16 @@ function setupWorkspaceModes(){
   $("experience").value=read("mode")==="full"?"full":"basic";
   $("experience").onchange=mode;
   $("allTracks").onclick=()=>tracks(!root.classList.contains("seeAll"));
-  $("togglePanel").onclick=()=>panel(!$("sidePanel").hidden);
+  $("togglePanel").onclick=$("fullSidebar").onclick=()=>panel(!$("sidePanel").hidden);
+  for(const view in views)$(views[view][0]).onclick=()=>fill(filled?null:view);
+  // Esc returns too, once it has nothing else to close or cancel.
+  window.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&filled&&!session.selected&&
+      !document.querySelector("dialog[open],.highlighting")){
+      if(filled==="preview"||$("fixBar").hidden)fill(null);
+      else $("fixDone").click();   // the first Esc finishes correcting
+    }
+  },true);
   $("showMaster").onclick=()=>selectProp(null);
   for(const [id,method] of [["directShow","director"],["phraseShow","phrase"]]){
     $(id).onclick=()=>{

@@ -1,4 +1,4 @@
-import {genres,occasions,knobs,classify,stageOptions,soft} from "./stage.js";
+import {genres,occasions,knobs,classify,ownSections,stageOptions,soft} from "./stage.js";
 import {palettes} from "./engine.js";
 export const stageFields=["sgSparkle","sgGenre","sgOccasion","sgDirection","sgProfile",...Object.keys(knobs).map(k=>"sg"+k)];
 const clamp=x=>Math.max(0,Math.min(100,Math.round(x)));
@@ -167,7 +167,7 @@ export function setupStage({s,$,set,styleChoice,prefs,preference,api}){
       const o=read();
       $("sgAdvanced").hidden=!ai||s.silent;$("sgBasics").hidden=!!s.silent;
       $("sgDetected").textContent=ai?(o.genre==="Auto"?"Suggested · ":"")+o.g+" · "+genres[o.g][2].slice(0,2).join(" + ")+(soft(o.g)?" · sustained peaks, no automatic glitches":""):"Choose AI Director to use genre and occasion.";
-      return ai?classify(s.master.musicSections||s.analysis.map?.cues||s.masterShow.sections,o.g,s.master.musicSections):s.masterShow.sections;
+      return ai?classify(s.master.musicSections||s.analysis.map?.cues||s.masterShow.sections,o.g,ownSections(s)):s.masterShow.sections;
     }
   };
 }

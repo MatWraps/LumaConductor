@@ -6,6 +6,8 @@ import { correctedMusic, types } from "./sections.js";
 const FPS = 40;
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
+export const aiDrums = (d) => d.methods?.drums === "adtof";
+
 export function validDeep(d) {
   return !!(d && d.format === "LumaAnalysis/1" && Number.isFinite(d.duration) &&
     Array.isArray(d.sections) && d.sections.length && d.curves?.energy?.mix?.length);
@@ -65,13 +67,26 @@ export function deepMusic(show, d) {
   }
   const cues = deepCues(d, n);
   const shaped = correctedMusic({ raw, cues: [] }, cues, n, show.step);
-  return { cues, intensity: shaped.intensity, attack: shaped.attack, raw, deep: true };
+  return { cues, intensity: shaped.intensity, attack: shaped.attack, raw, deep: true, manual: !!d.fixedSections };
 }
 
 // Hit meters: kick, snare/clap and hi-hats from the separated drums.
 export function deepHits(d, n) {
   const h = d.curves.hits || [];
   return [0, 1, 2].map((i) => curve(h[i], n));
+}
+
+// One instrument as a 40 fps accent curve, for effects that follow a single player.
+export function deepAccents(d, channel, n) {
+  const hits = channel === "bass" ? d.events?.bass || []
+    : channel === "melody" ? (d.notes?.melody || []).map((x) => [x.start, Math.min(1, .4 + x.end - x.start)])
+    : (d.vocals || []).map(([a, b]) => [a, Math.min(1, (b - a) / 1.1)]);
+  const out = new Float32Array(n);
+  for (const [t, v] of hits) {
+    const f = Math.round(t * FPS);
+    if (f >= 0 && f < n) out[f] = Math.max(out[f], v);
+  }
+  return out;
 }
 
 // Beat grid for the editor's constant-tempo controls.
@@ -110,6 +125,7 @@ export function summary(d) {
     kicks: d.events?.kick?.length || 0,
     stems: d.methods?.stems?.startsWith("demucs") ? "AI instrument separation" : "Basic separation",
     beats: d.methods?.beats === "beat-this" ? "AI beat tracking" : "Classic beat tracking",
+    drums: aiDrums(d) ? "AI drum detection" : "Basic drum detection",
     seconds: d.seconds,
   };
 }
@@ -124,6 +140,8 @@ export const TRACKS = [
   ["kick", "Deep Kick", "Kick drum hits"],
   ["snare", "Deep Snare", "Snare and clap hits"],
   ["hats", "Deep Hi-hats", "Hi-hat and cymbal hits"],
+  ["cymbals", "Deep Cymbals", "Crash and ride cymbal hits only"],
+  ["toms", "Deep Toms", "Tom hits. Less reliable than the other drums, so check by ear"],
   ["bass", "Deep Bass Hits", "Bass note attacks"],
   ["bassNotes", "Deep Bass Notes", "Bass line notes by name"],
   ["melody", "Deep Melody", "Lead melody notes by name"],
@@ -186,6 +204,8 @@ export function deepTracks(d, n, enabled = TRACKS.map((t) => t[0])) {
   add("kick", [hitMarks(d.events?.kick, n)]);
   add("snare", [hitMarks(d.events?.snare, n)]);
   add("hats", [hitMarks(d.events?.hats, n)]);
+  add("cymbals", [hitMarks(d.events?.cymbals, n)]);
+  add("toms", [hitMarks(d.events?.toms, n)]);
   add("bass", [hitMarks(d.events?.bass, n)]);
   add("bassNotes", [spans(d.notes?.bass || [], n, (x) => x.name)]);
   add("melody", [spans(d.notes?.melody || [], n, (x) => x.name)]);
@@ -334,13 +354,14 @@ export function refineAnalysis(raw){
       d.bars=[0,...bars.filter(t=>t>.15&&t<d.duration-.15),d.duration];
     }
   }
-  for(const key of ["kick","snare","hats"]){
+  // The drum model already judged every hit. This check is only for the frequency bands.
+  if(!aiDrums(d))for(const key of ["kick","snare","hats"]){
     const old=d.events?.[key];
     if(!old)continue;
     d.events[key]=old.filter(([t,s])=>s*drumSupport(d,t)>=.105);
     review.filtered+=old.length-d.events[key].length;
   }
-  for(const h of d.curves.hits||[]){
+  if(!aiDrums(d))for(const h of d.curves.hits||[]){
     for(let i=0;i<h.length;i++)h[i]=Math.round(h[i]*drumSupport(d,i/40));
   }
   const sections=[];

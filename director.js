@@ -140,7 +140,7 @@ function rests(rms){
 // in seconds, keeping the beat grid intact for motion and short accents.
 const lyrical = new Set(["Christmas Eve","Midnight Snow","Classic","Winter","Glacier","Orchestral"]);
 function sustain(rows,style,take,level,still=false){
-  if(s.master.musicSections || $("styleGrid").value!=="0")return rows;
+  if(ownSections(s) || $("styleGrid").value!=="0")return rows;
   const target=40*(still?[15,11.5,9.2,7.6]:[9,6.8,5.8,4.3])[level]*[1,1.35,.83][take];
   const a=s.analysis;
   function boundary(f){
@@ -227,7 +227,7 @@ function phrases(cues,step,take,marks,gaps,level,scale=1,holdVerse=false){
   const result=[];
   for(const r of rows){
     const prev=result.at(-1);
-    const editable=prev&&!prev.verse&&!r.verse&&!s.master.musicSections&&!r.mark&&prev.rest===r.rest&&
+    const editable=prev&&!prev.verse&&!r.verse&&!ownSections(s)&&!r.mark&&prev.rest===r.rest&&
       $("styleGrid").value==="0"&&!prev.cue.part.color&&!r.cue.part.color&&
       prev.cue.part.style===r.cue.part.style&&prev.cue.part.strength===r.cue.part.strength&&prev.cue.part.accents===r.cue.part.accents;
     if(editable&&r.cue.label!=="Drop"&&(r.rest||prev.end-prev.start<(prev.mark?step*3:45)||
@@ -278,7 +278,7 @@ function cluster(rows){
     });
   }
 }
-import {genres,soft as softGenre,stageCues,stageOptions,stageMotion,roleClip,recurringSwells,supportSolo,alignReturns,openingSwell,swellPeaks,backingLevels} from "./stage.js";
+import {genres,ownSections,soft as softGenre,stageCues,stageOptions,stageMotion,roleClip,recurringSwells,supportSolo,alignReturns,openingSwell,swellPeaks,backingLevels} from "./stage.js";
 export function direct(plan,cues,draft,take){
   const o=stageOptions(s,$);
   const active=$("method").value==="director"&&!s.silent;

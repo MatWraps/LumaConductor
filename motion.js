@@ -455,7 +455,7 @@ function score(show, analysis) {
       }
     }
   }
-  const sectionInput=cfg.musicSections??cfg.stageSections;
+  const sectionInput=cfg.musicSections??(music.manual?undefined:cfg.stageSections);
   if (sectionInput?.at(-1)?.end === frames) {
     const cacheKey = JSON.stringify(sectionInput);
     if (music.customKey !== cacheKey) {

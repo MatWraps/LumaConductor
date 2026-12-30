@@ -30,7 +30,8 @@ SETTINGS = LIBRARY / "settings.json"
 ANALYZER = ROOT / "deep_analyze.py"
 PINS = ROOT / "analysis-pins.txt"
 BEAT_THIS = "https://github.com/CPJKU/beat_this/archive/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c.zip"
-ANALYSIS_VERSION = 1
+from deep_analyze import SECTION_FILES  # noqa: E402  (standard library only at import time)
+ANALYSIS_VERSION = 2
 WINDOWS = os.name == "nt"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LYRIC_MODELS = ("off", "base.en", "small.en", "medium.en", "distil-large-v3")
@@ -272,7 +273,9 @@ def pack_status():
     return {
         "folder": str(pack),
         "ready": ready,
-        "components": info.get("components", {}),
+        "components": {**info.get("components", {}),
+                       "drum_model": (pack / "models" / "adtof" / "adtof_frame_rnn.pth").is_file(),
+                       "section_model": all((pack / "models" / "allinone" / name).is_file() for name in SECTION_FILES)},
         "variant": info.get("variant"),
         "gpu": gpu,
         "download": "about 3 GB" if gpu and gpu.startswith("nvidia") else "about 1.2 GB",
@@ -412,7 +415,10 @@ def _install(pack, force_cpu):
             "ready": True, "variant": variant, "components": components,
             "installed": time.strftime("%Y-%m-%d %H:%M"), "app": VERSION}, indent=2),
             encoding="utf8")
-        INSTALL.update(progress=1.0, message="Analysis Pack ready", error="")
+        # The log starts empty for each install, so this is this install's own result.
+        found = re.search(r"Not downloaded: ([A-Za-z, ]+)", " ".join(INSTALL["log"]))
+        INSTALL.update(progress=1.0, error="", message=(
+            f"Not downloaded: {found[1]}. Each is tried again when an analysis needs it." if found else "Analysis Pack ready"))
     except Exception as exc:  # report every failure to the UI
         INSTALL.update(error=str(exc) or type(exc).__name__)
         _log("ERROR " + repr(exc))
@@ -479,11 +485,91 @@ def cached(req):
     if not re.fullmatch("[a-f0-9]{64}", str(digest)):
         raise ValueError("Unknown song.")
     folder = _cache_dir()
-    matches = sorted(folder.glob(f"{digest}-v{ANALYSIS_VERSION}-*.json"),
-                     key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
-    if not matches:
-        return None
-    return matches[0].read_bytes()
+    for version in range(ANALYSIS_VERSION, 0, -1):
+        # Prefer the result made with the current lyrics setting, then the newest.
+        exact = f"{digest}-v{version}-{settings_view()['analysis']['lyrics']}.json"
+        matches = sorted(folder.glob(f"{digest}-v{version}-*.json"),
+                         key=lambda p: (p.name == exact, p.stat().st_mtime),
+                         reverse=True) if folder.is_dir() else []
+        if matches:
+            return matches[0].read_bytes()
+    return None
+
+
+FIX_LANES = ("kick", "snare", "hats", "cymbals", "toms")
+FIX_LABELS = ("Intro", "Verse", "Pre-chorus", "Build", "Chorus", "Drop", "Breakdown", "Bridge",
+              "Instrumental", "Outro", "Silence")
+
+
+def _clean_fixes(value):
+    """Checked copy of the user's corrections. Raises ValueError when anything is wrong."""
+    def number(v, high):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= high:
+            raise ValueError("Invalid corrections.")
+        return v
+
+    if not isinstance(value, dict):
+        raise ValueError("Invalid corrections.")
+    rows, sections = value.get("sections"), None
+    if rows is not None:
+        if not isinstance(rows, list) or not 0 < len(rows) <= 2000:
+            raise ValueError("Invalid corrections.")
+        sections, last = [], 0
+        for r in rows:
+            if (not isinstance(r, dict) or r.get("label") not in FIX_LABELS
+                    or not isinstance(r.get("group"), str) or len(r["group"]) > 12):
+                raise ValueError("Invalid corrections.")
+            start, end = number(r.get("start"), 1801), number(r.get("end"), 1801)
+            if start != last or end <= start:
+                raise ValueError("Invalid corrections.")
+            sections.append({"start": start, "end": end, "label": r["label"], "group": r["group"]})
+            last = end
+    hits, given = {}, value.get("hits", {})
+    if not isinstance(given, dict) or set(given) - set(FIX_LANES):
+        raise ValueError("Invalid corrections.")
+    for lane, h in given.items():
+        if not isinstance(h, dict):
+            raise ValueError("Invalid corrections.")
+        add, cut = h.get("add"), h.get("cut")
+        if (not isinstance(add, list) or not isinstance(cut, list) or len(add) + len(cut) > 40000
+                or any(not isinstance(x, list) or len(x) != 2 for x in add)):
+            raise ValueError("Invalid corrections.")
+        hits[lane] = {"add": [[number(t, 1801), number(v, 1)] for t, v in add],
+                      "cut": [number(t, 1801) for t in cut]}
+    return {"sections": sections, "hits": hits}
+
+
+def corrections(req):
+    """The user's corrections for one song: {hash} reads, {hash, rev, fixes} saves.
+
+    They live beside the analysis in their own file, so a new analysis never replaces them.
+    """
+    digest = req.get("hash", "")
+    if not re.fullmatch("[a-f0-9]{64}", str(digest)):
+        raise ValueError("Unknown song.")
+    path = _cache_dir() / f"{digest}-corrections.json"
+    with _lock:
+        saved = {"format": "LumaCorrections/1", "rev": 0, "fixes": {"sections": None, "hits": {}}}
+        if path.is_file():
+            try:
+                saved = json.loads(path.read_bytes())
+                if saved["format"] != "LumaCorrections/1" or type(saved["rev"]) is not int:
+                    raise ValueError
+                saved["fixes"] = _clean_fixes(saved["fixes"])
+            except (ValueError, KeyError, TypeError) as exc:
+                # Never replace a file we cannot read: it may hold the user's work.
+                raise ValueError(f"The saved corrections could not be read: {path}") from exc
+        if "fixes" not in req:
+            return saved
+        fixes = _clean_fixes(req["fixes"])
+        if fixes == saved["fixes"] and path.is_file():
+            return {"rev": saved["rev"]}        # already here: an earlier reply was lost
+        if req.get("rev") != saved["rev"]:
+            raise ValueError("These corrections changed in another window. Reload the song to continue.")
+        saved = {"format": "LumaCorrections/1", "rev": saved["rev"] + 1, "fixes": fixes}
+        from vault import atomic
+        atomic(path, json.dumps(saved, allow_nan=False).encode())
+        return {"rev": saved["rev"]}
 
 
 def job_status():

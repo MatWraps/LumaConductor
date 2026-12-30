@@ -781,6 +781,28 @@ import {refineAnalysis, performedClock} from "./deep-core.js";
   try{applyBlocked({effects:[10]},new Set([10]))}catch{rejected=true}
   assert(rejected,"never silently generate a completely blocked rotation");
 }
+import {deepAccents} from "./deep-core.js";
+import {accentCurve} from "./stage.js";
+{
+  const base={format:"LumaAnalysis/1",duration:10,beats:[1,2],downbeats:[1],tempo:{bpm:60},meter:4,
+    sections:[{label:"Verse",app:"Verse",group:"A",start:0,end:10,bars:2}],
+    events:{kick:[[1,.1]],snare:[[2,.2]],hats:[[3,.2]],cymbals:[[3,.2]],toms:[[4,.2]],bass:[[5,.7]]},
+    notes:{melody:[{start:6,end:6.5,midi:60}]},vocals:[[7,9]],
+    curves:{energy:{mix:Array(400).fill(90),drums:Array(400).fill(0)},hits:[[9],[9],[9]]}};
+  const model=refineAnalysis({...base,methods:{stems:"demucs-htdemucs",drums:"adtof"}});
+  assert(model.events.kick.length===1&&model.curves.hits[0][0]===9,"keep quiet hits from the drum model");
+  const bands=refineAnalysis({...base,methods:{stems:"demucs-htdemucs",drums:"bands"}});
+  assert(!bands.events.kick.length,"still filter frequency-band hits");
+  const names=deepTracks(model,400).map(t=>t.name);
+  assert(names.includes("Deep Cymbals")&&names.includes("Deep Toms"),"cymbal and tom timing tracks");
+  const a={hits:[new Float32Array(400),new Float32Array(400),new Float32Array(400)]};
+  assert(accentCurve(a,"snare")===a.hits[2],"standard analysis keeps its ranges");
+  a.deep=model;
+  assert(accentCurve(a,"snare")===a.hits[1],"snare lights follow the snare");
+  assert(accentCurve(a,"bass")[200]>.6&&accentCurve(a,"melody")[240]>.8&&accentCurve(a,"vocals")[280]===1,
+    "bass, melody and vocals follow their own parts");
+  assert(deepAccents({},"bass",10).length===10,"missing parts are silent");
+}
 import {classify,resolvePulse,stagePalette,stageMotion,alignReturns,swellPeaks,backingLevels,openingSwell,recurringSwells,supportSolo} from "./stage.js";
 {
   const track=[{label:"Build",start:0,end:80},{label:"Drop",start:80,end:160}];
@@ -852,6 +874,101 @@ import {classify,resolvePulse,stagePalette,stageMotion,alignReturns,swellPeaks,b
   assert(phrase(normal,18,2).params["Still wash"],"separate motion phrases");
   assert(phrase(stageMotion(0),84,1).params["Still wash"],"stationary background");
   assert(phrase(stageMotion(95),18,1).speed>1,"active movement");
+}
+import * as fix from "./corrections.js";
+import {ownSections} from "./stage.js";
+{
+  const base={format:"LumaAnalysis/1",duration:40,meter:4,tempo:{bpm:120},beats:[],downbeats:[],bars:Array.from({length:21},(_,i)=>i*2),
+    sections:[["Intro",0,10],["Verse",10,20],["Build",20,25],["Drop",25,40]].map(([label,start,end],i)=>({label,app:label,start,end,group:"ABCD"[i],confidence:.7,bars:5})),
+    drops:[25],builds:[{start:20,end:25,riser:true,roll:true,drop:25}],
+    events:{kick:[[1,.9],[2,.8],[2,.5],[3,.7]],snare:[[1.5,.6]],hats:[[1,.5],[4,.6]],cymbals:[[4,.6]],toms:[]},
+    curves:{energy:{mix:Array(1600).fill(90),drums:Array.from({length:1600},(_,i)=>i===402?200:0)},hits:[Array(1600).fill(0),Array(1600).fill(0),Array(1600).fill(0)]}};
+  base.curves.hits=["kick","snare","hats"].map(k=>fix.hitCurve(base.events[k],1600));
+  const before=JSON.stringify(base), none=fix.noFixes(), times=(d,k)=>d.events[k].map(h=>h[0]).join();
+  assert(fix.correct(base,none)===base&&fix.isEmpty(none),"no corrections change nothing");
+  let f=fix.cutHits(base,none,"kick",[2]);
+  let d=fix.correct(base,f);
+  assert(times(d,"kick")==="1,3","delete a hit reported twice");
+  assert(d.curves.hits[0][40]===Math.round(255*.9)&&d.curves.hits[0][80]<10&&d.curves.hits[1]===base.curves.hits[1],"lights follow the corrected hits");
+  const again={...base,events:{...base.events,kick:[[1.01,.9],[2.012,.8],[3,.7]]}};
+  assert(times(fix.correct(again,f),"kick")==="1.01,3","a new analysis keeps the deletion");
+  f=fix.addHit(base,f,"snare",7.5,.8);
+  assert(times(fix.correct(base,f),"snare")==="1.5,7.5"&&fix.addHit(base,f,"snare",7.51)===null,"add a hit once");
+  const found={...base,events:{...base.events,snare:[[1.5,.6],[7.52,.4]]}};
+  assert(times(fix.correct(found,f),"snare")==="1.5,7.5","an added hit is not doubled when it is found later");
+  assert(times(fix.correct(found,fix.cutHits(found,f,"snare",[7.5])),"snare")==="1.5","deleting it removes both");
+  f=fix.moveHit(base,none,"kick",3,3.4);
+  assert(times(fix.correct(base,f),"kick")==="1,2,2,3.4"&&fix.correct(base,f).events.kick.at(-1)[1]===.7,"move keeps the strength");
+  f=fix.cutHits(base,none,"cymbals",[4]);
+  assert(times(fix.correct(base,f),"hats")==="1"&&fix.correct(base,f).curves.hits[2][160]<10,"the hi-hat row holds the cymbals too");
+  assert(fix.nearestAttack(base,10,.1)===10.05&&fix.nearestAttack(base,12,.1)===12,"snap to the sound");
+  f=fix.moveEdge(base,none,3,26.5);d=fix.correct(base,f);
+  assert(d.sections[2].end===26.5&&d.drops.join()==="26.5"&&d.builds[0].end===26.5&&d.builds[0].drop===26.5&&d.builds[0].riser,"drop and build follow the edge");
+  f=fix.renameSection(base,f,3,"Chorus","C");d=fix.correct(base,f);
+  assert(!d.drops.length&&d.sections[3].app==="Chorus"&&d.sections[3].group==="C"&&d.sections[3].fixed&&!d.sections[0].fixed,"rename a drop");
+  d=fix.correct(base,fix.renameSection(base,none,2,"Verse"));
+  assert(!d.builds.length,"a build that is not a build goes away");
+  d=fix.correct(base,fix.renameSection(base,none,1,"Build"));
+  assert(d.builds.length===2&&d.builds[0].drop===null&&d.builds[1].riser,"a new build is added");
+  f=fix.splitSection(base,none,15);
+  assert(f.sections.length===5&&f.sections[2].start===15&&fix.splitSection(base,none,10.05)===null,"split at the playhead");
+  assert(fix.mergeSection(base,f,2).sections.length===4&&fix.mergeSection(base,none,0).sections[0].label==="Verse","merge into a neighbor");
+  assert(fix.moveEdge(base,none,1,999).sections[0].end===19.9&&fix.moveEdge(base,none,0,5)===null,"edges stay inside their neighbors");
+  const longer=fix.correct({...base,duration:40.2},f).sections, shorter=fix.correct({...base,duration:39},f).sections;
+  assert(longer.at(-1).end===40.2&&shorter.at(-1).end===39,"always cover the whole song");
+  for(const row of [f.sections,fix.moveEdge(base,none,2,18).sections])row.forEach((r,i)=>assert(r.start===(i?row[i-1].end:0)&&r.end>r.start,"no gaps"));
+  // Points from the first review
+  const weak={...base,curves:{...base.curves,hits:[base.curves.hits[0].map(v=>Math.round(v/2)),[],[]]}};
+  d=fix.correct(weak,fix.cutHits(weak,none,"kick",[3]));
+  assert(d.curves.hits[0][40]===weak.curves.hits[0][40]&&d.curves.hits[0][120]<5,"other lights keep their level");
+  f=fix.cutHits(base,none,"hats",[4]);f=fix.cutHits(base,f,"cymbals",[4]);f=fix.addHit(base,f,"cymbals",4);d=fix.correct(base,f);
+  assert(times(d,"hats")==="1,4"&&times(d,"cymbals")==="4"&&d.curves.hits[2][160]>150,"a cymbal put back shows in both rows");
+  f=fix.setSection(base,none,1,{start:19.95,end:24,label:"Verse",group:"B"});
+  assert(f.sections[1].start===19.95&&f.sections[1].end===24&&f.sections[0].end===19.95&&f.sections[2].start===24,"exact times are kept exactly");
+  assert(!fix.setSection(base,none,1,{start:10,end:25,label:"Verse",group:"B"})&&!fix.setSection(base,none,1,{start:NaN,end:24,label:"Verse",group:"B"}),"refuse times that squash a neighbor");
+  const rolling={...base,events:{...base.events,snare:Array.from({length:16},(_,i)=>[23+i*.125,.6])}};
+  d=fix.correct(rolling,fix.cutHits(rolling,none,"snare",rolling.events.snare.map(h=>h[0])));
+  assert(d.builds[0].roll===false&&d.builds[0].riser&&rolling.builds[0].roll,"no roll without its snares");
+  f=fix.addHit(base,none,"toms",39.999);
+  assert(deepTracks(fix.correct(base,f),1600).find(t=>t.name==="Deep Toms").layers[0].length===1,"a hit at the very end still exports");
+  // Points from the second review
+  const hat={...base,events:{...base.events,hats:[[4,.6]],cymbals:[]}};
+  f=fix.addHit(hat,fix.cutHits(hat,none,"hats",[4]),"cymbals",4);
+  assert(times(fix.correct(hat,f),"hats")==="4","a cymbal added over a deleted hi-hat shows in both rows");
+  assert(times(fix.correct(hat,fix.moveHit(hat,f,"cymbals",4,5)),"hats")==="5"&&times(fix.correct(hat,fix.cutHits(hat,f,"cymbals",[4])),"hats")==="","moving or removing it does not bring the hi-hat back");
+  f=fix.moveEdge(rolling,none,3,22);f=fix.cutHits(rolling,f,"snare",rolling.events.snare.map(h=>h[0]));
+  assert(fix.correct(rolling,f).builds[0].end===22&&fix.correct(rolling,f).builds[0].roll===false,"a shortened build loses its roll");
+  // Points from the third review
+  const edge={...rolling,events:{...base.events,snare:[23.1,23.5,23.9,24.3,24.7,24.98].map(t=>[t,.6])}};
+  assert(fix.correct(edge,fix.moveEdge(edge,none,3,24.96)).builds[0].roll===false,"a small edge move is checked too");
+  const pair={...base,events:{...base.events,hats:[[4,.6],[4.05,.6]],cymbals:[]}};
+  f=fix.addHit(pair,fix.cutHits(pair,none,"hats",[4]),"cymbals",4.02);
+  assert(times(fix.correct(pair,f),"hats")==="4.02,4.05","a neighboring hi-hat stays");
+  assert(times(fix.correct(pair,fix.moveHit(pair,f,"cymbals",4.02,5)),"hats")==="4.05,5","and still does after a move");
+  // Points from the merge review
+  f=fix.addHit(pair,fix.cutHits(pair,none,"hats",[4]),"cymbals",4.025);
+  assert(times(fix.correct(pair,f),"hats")==="4.025,4.05","a cymbal between two hi-hats appears once");
+  assert(times(fix.correct(pair,fix.cutHits(pair,f,"hats",[4.025])),"hats")==="4.05","deleting it leaves the neighbor");
+  f=fix.addHit(pair,none,"cymbals",4.02);
+  assert(times(fix.correct(pair,f),"hats")==="4.02,4.05"&&times(fix.correct(pair,fix.moveHit(pair,f,"cymbals",4.02,5)),"hats")==="4,4.05,5","the replaced hi-hat returns when the cymbal moves");
+  const lone={...base,events:{...base.events,hats:[[4,.6]],cymbals:[]}};
+  f=fix.addHit(lone,fix.moveHit(lone,none,"hats",4,4.02),"cymbals",4.045);f=fix.addHit(lone,f,"hats",4.01);
+  assert(times(fix.correct(lone,f),"hats")==="4.01,4.045","a new hi-hat is never swallowed by a hidden one");
+  const beside={...base,events:{...base.events,hats:[[4,.6],[4.045,.6]],cymbals:[[4.045,.6]]}};
+  f=fix.moveHit(beside,none,"cymbals",4.045,4.02);f=fix.cutHits(beside,f,"cymbals",[4.02]);
+  assert(times(fix.correct(beside,f),"hats")==="4"&&times(fix.correct(beside,f),"cymbals")==="","deleting a moved cymbal leaves the hi-hat beside it");
+  const over={...base,duration:40.01};
+  f=fix.addHit(over,none,"toms",39.995,.8,40);
+  assert(deepTracks(fix.correct(over,f),1600).find(t=>t.name==="Deep Toms").layers[0].length===1,"a last hit fits the editor, not only the analysis");
+  assert(fix.moveHit(over,fix.addHit(over,none,"toms",5),"toms",5,40.01,40).hits.toms.add[0][0]===39.975,"a moved hit fits too");
+  const shown=timeline(40,{bpm:120,offset:0,seed:1,bars:1,effects:[0],colors:["#ffffff"],stageSections:[{start:0,end:1600,label:"Chorus"}]},new Float32Array(4000).fill(.5));
+  score(shown,{deep:fix.correct(base,fix.renameSection(base,none,1,"Drop")),hits:[],rms:null});
+  assert(shown.sections.length===4&&shown.sections[1].label==="Drop","an older generated show cannot cover corrected sections");
+  assert(JSON.stringify(base)===before,"the analysis itself is never changed");
+  const cue=deepMusic({frames:1600,step:20},fix.correct(base,fix.renameSection(base,none,1,"Drop")));
+  assert(cue.manual&&cue.cues[1].label==="Drop","show sections use the correction");
+  const st={master:{},analysis:{map:cue}};
+  assert(classify(cue.cues,"Rock",ownSections(st))[1].label==="Drop"&&!ownSections({master:{},analysis:{map:deepMusic({frames:1600,step:20},base)}}),"genre never renames a corrected section");
 }
 results.textContent =
   "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, ready-made props, timing, gaps, layers, deep analysis, show rules and all " + fx.length + " effects";
