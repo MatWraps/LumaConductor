@@ -365,7 +365,7 @@ function tune(plan, take) {
             ...(variety > 75 ? [84, 85, 86, 87, 88, 89, 90, 91] : []),
           ]),
         ];
-    const theme = !plan.directed && $("themes").checked && q.label !== "Unmarked";
+    const theme = !plan.directed && !plan.follow && $("themes").checked && q.label !== "Unmarked";
     const key = tag + "|" + occurrence;
     const gap = Math.ceil((variety * pool.length) / 110);
     let options = pool.filter((id) => !gap || !used.slice(-gap).includes(id));
@@ -378,7 +378,7 @@ function tune(plan, take) {
       e.reverse = true;
     } else if (!variety && used.length) id = used.at(-1);
     if (theme) motifs.set(key, id);
-    if (!plan.directed || favIds.length) e.effect = id;
+    if ((!plan.directed && !plan.follow) || favIds.length) e.effect = id;
     used.push(id);
     if (stars.length) {
       e.palette = stars[(cues.indexOf(q) + take) % stars.length];
@@ -386,7 +386,7 @@ function tune(plan, take) {
     }
     prev = row.end;
   }
-  if (!plan.directed && $("anticipate").checked) {
+  if (!plan.directed && !plan.follow && $("anticipate").checked) {
     for (const [i, c] of cues.entries()) {
       if (!i || !["Build", "Drop"].includes(c.label)) continue;
       if(s.analysis.deep?.silences?.some(([a,b])=>a*40<c.start && b*40>=c.start-8*s.masterShow.step))continue;
@@ -504,8 +504,11 @@ export function splitLocked(plan, old, models, region = range) {
             },
       });
     else {
-      const row = plan.arrangement.find((q) => q.end > start);
-      next.push({ ...row, end, edit: { ...row.edit, inherit: false } });
+      const i = plan.arrangement.findIndex((q) => q.end > start), row = plan.arrangement[i];
+      // A scene cut by the region or a lock keeps its own clock, so brightness still lands on the right beat.
+      const before = start - (plan.arrangement[i - 1]?.end ?? 0), after = row.end - end;
+      next.push({ ...row, end, edit: { ...row.edit, inherit: false,
+        ...(before > 0 || after > 0 ? { trimBefore: (row.edit?.trimBefore || 0) + Math.max(0, before), trimAfter: (row.edit?.trimAfter || 0) + Math.max(0, after) } : {}) } });
     }
   }
   const layers = [];
@@ -536,9 +539,9 @@ export function splitLocked(plan, old, models, region = range) {
           s.active.filter((m) => matches(m, l.target)).map((m) => m.name),
         ),
     ];
-    if (!s.active.some((m) => matches(m, c.target) && !skip.includes(m.name)))
+    if (!s.active.some((m) => matches(m, c.target) && !skip.includes(m.name) && !c.except?.includes(m.name)))
       continue;
-    slice({ ...c, except: skip }, scope.start, scope.end);
+    slice({ ...c, except: [...new Set([...(c.except || []), ...skip])] }, scope.start, scope.end);
   }
   for (const c of old.clips) {
     const layer = asLayer(c, old.cfg);
@@ -595,13 +598,14 @@ export function splitLocked(plan, old, models, region = range) {
   return merged;
 }
 import {applyBlocked} from "./rules-core.js";
-export function refine(plan, take, models, blocked) {
+export function refine(plan, take, models, blocked, finishing) {
   tune(plan, take);
   for(const clip of plan.clips){
     if(clip.effect>=50&&clip.effect<=57)
       clip.params={...clip.params,"Single pass":[[0,1]]};
   }
   applyBlocked(plan,blocked);
+  finishing?.(plan);
   for (const entry of models) {
     const m = s.layout.models.find((m) => m.name === entry.name);
     if (

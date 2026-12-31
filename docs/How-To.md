@@ -80,6 +80,7 @@ Load the recording, or choose **+ Animation** and set a duration and tempo for a
 
 - **Fix a misplaced drop.** Drag the boundary between sections. Hold Shift to ignore snapping. Double-click for exact times or select a section and press Delete to merge it. All three versions share the section map.
 - **Vary the chorus.** In Auto Generate pick a style and palette for each section. Lock clips you want to preserve before regenerating. Try the same palette on both choruses and raise intensity for the second.
+- **Check the show.** Click **Show check** for drops that land late, dead spots, fast flashing and unused props. Click a time to go there.
 - **Correct the beat.** Tap four steady beats or use ×2 or ÷2. Adjust Bass, Mid and Treble to emphasize different hits. Audio-driven effects need a recording.
 
 ## Edit the timeline
@@ -99,4 +100,4 @@ Drag the upper corners of a clip for fades. Double-click for precise times, curv
 
 **Recover** looks for autosaves on this computer. Load the same layout and recording first. For a blank timeline, place an effect or generate a take. If you cannot see a prop, check mute, solo and the layout import report. For missing clips, check whether the export folder moved.
 
-When reporting an issue, include the OS, browser, xLights version, export mode and a short set of steps using the demo. Remove personal paths and identifying details from screenshots.
+When reporting an issue, open **Settings → Problem report** and paste the text into your message. Add the export mode and a short set of steps using the demo. Remove personal paths and identifying details from screenshots.

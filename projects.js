@@ -1,3 +1,4 @@
+import { showCheck } from "./check-ui.js";
 import { session as s } from "./session.js";
 import {
   post,
@@ -145,6 +146,7 @@ async function unpack(blob) {
     s.currentTake = index;
     $("takes").hidden = versions.length !== 3;
     $("takes").selectedIndex = index;
+    showCheck();
     draw();
   }
   try {

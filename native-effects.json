@@ -506,5 +506,9 @@
   "Heart reveal": [
     "Shape",
     "E_CHOICE_Shape_ObjectToDraw=Heart,E_SLIDER_Shape_Thickness=2,E_SLIDER_Shape_Count=3,E_CHECKBOX_Shape_RandomLocation=0"
+  ],
+  "Blackout": [
+    "Off",
+    ""
   ]
 }

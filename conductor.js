@@ -28,7 +28,10 @@ import { archiveSession } from "./recovery.js";
 import { clearSelection, selectProp } from "./selection.js";
 import { timeOf } from "./timeline.js";
 import { saveDesign, restoreDesign } from "./studio.js";
-import { matches } from "./motion.js";
+import { matches, score, paint } from "./motion.js";
+import { finish } from "./finish.js";
+import { checkTake } from "./showcheck.js";
+import { checkContext, showCheck, stampCheck } from "./check-ui.js";
 
 let previousDesign = null;
 
@@ -117,6 +120,7 @@ function resetGeneration() {
   $("takes").hidden = true;
   previousDesign = null;
   $("uncompose").hidden = true;
+  showCheck();
 }
 function useLayout(next, link, label, refresh = false) {
   const old = new Map(session.layout.models.map((m) => [m.name, m]));
@@ -686,6 +690,7 @@ function chooseTake(i) {
   session.currentTake = i;
   restoreDesign(structuredClone(session.versions[i]));
   $("takes").selectedIndex = i;
+  stampCheck();
   info(
     (session.master.directed?.freedom ? session.master.directed.freedom+" · " : "") + $("takes").value +
       " · " +
@@ -704,13 +709,30 @@ function makePlan(i,current){
   const plan = workspace.customize(scoreInstruments(buildTake(i), i));
   if(plan.stage?.sparkle&&!blocked.has(1)&&!$("myRotation").checked&&!$("favEffects").checked)
     addSparkleEnding(plan,session.analysis,session.masterShow.frames);
-  return { ...refine(plan, i, models, blocked), models, personal: current.personal };
+  const polish=$("finish").checked&&!$("myRotation").checked&&!$("favEffects").checked;
+  const result=refine(plan,i,models,blocked,polish?p=>{
+    finish(p,{show:programOf(p),analysis:session.analysis,models:session.active,blocked});
+  }:null);
+  // Locked clips, protected props and partial regeneration keep the user's own work, so repairs stay off there.
+  if(polish&&result===plan&&models.every(m=>!Object.keys(m.settings||{}).length))repairable.add(i);else repairable.delete(i);
+  return { ...result, models, personal: current.personal };
 }
+// Closing Auto Generate cancels a check that is still running, even if it is opened again right away.
+let checking=0;
+const repairable=new Set();
+function programOf(p){
+  const show=score(timeline(session.track.duration,p,session.analysis.env),session.analysis);
+  show.impacts=songDrops();
+  return show;
+}
+export const songDrops=()=>(session.master.musicSections||session.analysis?.map?.cues||[]).filter(q=>q.label==="Drop").map(q=>q.start);
 async function generateShow() {
   $("generate").disabled = true;
   $("planError").textContent="";
+  const mine=++checking,stopped=()=>{if(mine!==checking)throw Object.assign(Error("Generation canceled."),{canceled:true})};
   try {
     await readGeneration();
+    stopped();
     const current = saveDesign();
     const plans = [0,1,2].map(i=>makePlan(i,current));
 
@@ -726,6 +748,16 @@ async function generateShow() {
         "Too many cuts or layers. Choose longer blocks or turn off coordinated prop layers.";
       return;
     }
+    const label=$("generate").textContent,blocked=new Set(activeRule()?.blocked||[]);
+    try{
+      // Shows that keep locked or protected parts are checked on request, once every prop has its own program.
+      for(const [i,p] of plans.entries())if(repairable.has(i)){
+        const rows=await checkTake(p,programOf,session.active,session.analysis,paint,{blocked,
+          tick:x=>{stopped();$("generate").textContent="Checking version "+(i+1)+" of 3 · "+Math.round(100*x)+"%"}});
+        p.check={rows,context:checkContext()};
+      }
+      stopped();
+    }finally{$("generate").textContent=label}
     archiveSession();
     previousDesign = structuredClone(saveDesign());
 
@@ -740,6 +772,7 @@ async function generateShow() {
     session.cursor = 0;
     chooseTake(0);
   } catch (e) {
+    if(e.canceled)return;
     $("planError").textContent = e.message;
     info(e.message);
   } finally {
@@ -790,6 +823,7 @@ function buildTake(take) {
     ? styleRows.map((r,i)=>({...r,start:sourceCues[i].start,end:sourceCues[i].end}))
     : styleRows;
   const cues = splitCues(sourceCues, gridRows);
+  if (followsMusic(plan)) return followTake(plan, cues, draft, take, new Set(activeRule()?.blocked || []));
   if ($("method").value !== "quick" || (styleName==="Christmas Eve"&&!custom&&!$("favEffects").checked)) return direct(plan, cues, draft, take);
   // Keep the actual impact frame, even when the tempo estimate is half-time.
   const byPart = {
@@ -1108,7 +1142,7 @@ async function sendProject(id, path) {
   $("create").hidden = true;
   info("Rendered in xLights · " + session.latestTitle);
 }
-import { setupDirector, openDirector, addSparkleEnding, direct, scoreInstruments, alignCut } from "./director.js";
+import { setupDirector, openDirector, addSparkleEnding, direct, followTake, followsMusic, scoreInstruments, alignCut } from "./director.js";
 
 import { activeRule } from "./rules.js";
 import { findXlights } from "./settings.js";
@@ -1129,6 +1163,7 @@ function setupConductor() {
   $("lastShow").onclick = () => connectShow("last");
   $("browseShow").onclick = () => connectShow("browse");
   $("refresh").onclick = () => connectShow("refresh");
+  $("composer").addEventListener("close",()=>{checking++});
   $("camera").onclick = () => {
     session.fit = !session.fit;
     projectLayout();

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>LumaConductor 4.1.1 · Auto Generate</title>
+    <title>LumaConductor 4.2.0 · Auto Generate</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
@@ -24,7 +24,7 @@
         >
           <path d="M4 28L17 5L31 28H19" stroke="#7fffe2" />
           <path d="M11 28L18 16L21 22" stroke="#aa95ff" /></svg
-        >LumaConductor <small>4.1.1</small>
+        >LumaConductor <small>4.2.0</small>
       </div>
       <a class="helpLink" href="guide.html" target="_blank" rel="noopener"
         >User guide ↗</a
@@ -51,6 +51,7 @@
           ><button id="refresh" hidden>Refresh layout</button>
           <div class="grow"></div>
           <select id="takes" aria-label="Sequence version" hidden></select
+          ><button hidden id="checkShow" title="What LumaConductor measured in this version">Show check</button
           ><button hidden id="uncompose">Undo generation</button
           ><button id="compose">✦ Auto Generate</button>
         </div>
@@ -758,6 +759,12 @@
             ><label
               ><input type="checkbox" checked id="anticipate" /> Anticipate
               builds and drops</label
+            ><label
+              title="A beat of black before big moments, trees that move differently, a new tree look each time a section returns, and a dark ending"
+              ><input type="checkbox" checked id="finish" /> Show finish</label
+            ><label
+              title="A new look starts only where the song changes. Each sound keeps its own props, and brightness follows how loud each part is"
+              ><input type="checkbox" checked id="followMusic" /> Follow the music</label
             >
           </details>
 
@@ -1178,6 +1185,27 @@
       </div>
       <input hidden type="file" id="ruleFile" accept=".json" />
     </dialog>
+    <dialog id="checkDialog" aria-labelledby="checkTitle">
+      <h2 id="checkTitle">Show check</h2>
+      <p id="checkSummary" class="muted" role="status"></p>
+      <ul id="checkRows"></ul>
+      <div class="row">
+        <button type="button" id="checkAgain">Check again</button>
+        <div class="grow"></div>
+        <button type="button" id="checkClose" class="primary">Close</button>
+      </div>
+    </dialog>
+    <dialog id="reportDialog" class="wideDialog" aria-labelledby="reportTitle">
+      <h2 id="reportTitle">Problem report</h2>
+      <p class="muted">Paste this when you ask for help. It leaves out names of songs, props, folders and people. Nothing is sent until you paste it somewhere.</p>
+      <textarea id="reportText" rows="16" readonly aria-label="Problem report" spellcheck="false"></textarea>
+      <div class="row">
+        <span id="reportState" role="status"></span>
+        <div class="grow"></div>
+        <button type="button" id="reportClose">Close</button>
+        <button type="button" id="reportCopy" class="primary">Copy</button>
+      </div>
+    </dialog>
     <dialog id="settingsDialog" class="wideDialog">
       <h2>Settings</h2>
       <h3>xLights</h3>
@@ -1197,6 +1225,11 @@
         <span class="muted">Version <span id="appVersion"></span></span>
         <button id="updateNow" type="button">Check now</button>
         <span id="updateResult" role="status"></span>
+      </div>
+      <h3>Something not working?</h3>
+      <div class="row">
+        <button id="openReport" type="button">Problem report…</button>
+        <span class="muted">Collects the details people need to help you.</span>
       </div>
       <p id="settingsError" role="alert"></p>
       <div class="row">

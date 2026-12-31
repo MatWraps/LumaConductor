@@ -238,3 +238,12 @@
   touch-action: none;
   outline: 1px solid #287a71;
 }
+
+/* Show check and problem report */
+#checkRows{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px;max-height:52vh;overflow:auto}
+#checkRows li{display:grid;grid-template-columns:86px 1fr;gap:2px 10px;align-items:baseline}
+#checkRows small,#checkRows .row{grid-column:2}
+#checkRows .row{justify-content:flex-start;flex-wrap:wrap}
+#checkRows .state{font-size:12px;font-weight:600;color:#7ddf9b}
+#checkRows .look .state{color:#ffb454}
+#reportText{width:100%;box-sizing:border-box;font:12px/1.5 ui-monospace,Consolas,monospace;resize:vertical}

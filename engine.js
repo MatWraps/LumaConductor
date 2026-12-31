@@ -95,6 +95,7 @@ const fx = [
   "Signal loss", "Flatline", "Turntable", "Echo trail", "Standby",
   "Laser curtain", "Crossed lasers", "Fan of light", "Laser cage", "Chasing beams", "Diamond pulse", "Turning frames", "Star portal", "Hex tunnel", "Traveling halo",
   ...signatures,
+  "Blackout",
 ];
 const banks = {
   Show: [0, 10],
@@ -107,7 +108,7 @@ const banks = {
   Music: [58, 66],
   Stage: [66, 74],
   "Mega trees": [74, 84],
-  "Whole house": [84, 92, 103, 113, 121, 127],
+  "Whole house": [84, 92, 103, 113, 121, 128],
   "Story": [92,98],
   Signature: [113,127],
   "Sound cues": [98,103],
@@ -587,6 +588,72 @@ function demoLayout() {
       ]),
     );
   line("Ground", [0, 0], [1040, 0]);
+  // Flat coro props, the kind sold as kits. Saved demo projects check props by name and light count,
+  // so add new ones here and leave the ones above as they are.
+  const at = (x, y, r, a) => ({ x: x + r * sin(TAU * a), y: y + r * Math.cos(TAU * a) });
+  const coro = (name, role, pts) => models.push(model(name, "Custom", pts, role));
+  function spiral(name, x, y, size, turn) {
+    const pts = [];
+    for (let arm = 0; arm < 10; arm++)
+      for (let i = 0; i < 13; i++) {
+        const k = (i + 2) / 14;
+        pts.push(at(x, y, size * k, arm / 10 + turn * 0.17 * k));
+      }
+    for (let i = 0; i < 10; i++) pts.push(at(x, y, size * 0.07, i / 10));
+    coro(name, "Coro", pts);
+  }
+  function flake(name, x, y, size) {
+    const pts = [{ x, y }];
+    for (let arm = 0; arm < 6; arm++) {
+      const a = arm / 6, n = Math.round(size / 3);
+      for (let i = 1; i <= n; i++) pts.push(at(x, y, (size * i) / n, a));
+      for (const [from, reach] of [[0.42, 0.3], [0.68, 0.24]])
+        for (const side of [-1, 1]) {
+          const root = at(x, y, size * from, a), m = Math.max(2, Math.round((size * reach) / 3));
+          for (let i = 1; i <= m; i++) pts.push(at(root.x, root.y, (size * reach * i) / m, a + side / 6));
+        }
+    }
+    coro(name, "Snowflake", pts);
+  }
+  spiral("Coro Spinner 1", 226, 250, 40, 1);
+  spiral("Coro Spinner 2", 752, 250, 40, -1);
+  flake("Coro Snowflake 1", 447, 224, 44);
+  flake("Coro Snowflake 2", 526, 170, 25);
+  const wreath = [];
+  for (const [r, n] of [[25, 50], [20.5, 42], [16, 32]])
+    for (let i = 0; i < n; i++) wreath.push(at(692, 170, r, i / n));
+  coro("Coro Wreath", "Coro", wreath);
+  for (const [i, x, way] of [[1, 432, -1], [2, 540, 1]]) {
+    const pts = [];
+    for (const wide of [-2.2, 2.2]) {
+      for (let y = 38; y < 84; y += 3.2) pts.push({ x: x + way * wide, y });
+      for (let k = 0; k <= 9; k++) {
+        const t = (k / 9) * Math.PI, r = 9 - wide;
+        pts.push({ x: x + way * (9 - r * Math.cos(t)) , y: 84 + r * sin(t) });
+      }
+    }
+    coro("Coro Candy Cane " + i, "Coro", pts);
+  }
+  // A singing tree: a flat cutout with a zigzag edge, two oval eyes, a wide open grin and a star.
+  const face = [], X = 318, Y = 35, W = 47, H = 82;
+  const trace = (gap, ...path) => {
+    for (let j = 1; j < path.length; j++) {
+      const [x, y] = path[j - 1], [a, b] = path[j], n = Math.max(1, Math.round(Math.hypot(a - x, b - y) / gap));
+      for (let i = 0; i < n; i++) face.push({ x: x + ((a - x) * i) / n, y: y + ((b - y) * i) / n });
+    }
+  };
+  const side = [[0, 1], [0.5, 0.7], [0.34, 0.68], [0.78, 0.38], [0.58, 0.36], [1, 0.04]];
+  const base = Array.from({ length: 13 }, (_, i) => [1 - i / 6, 0.04 - 0.05 * sin((i * Math.PI) / 12)]);
+  trace(3.6, ...[...side, ...base.slice(1, -1), ...side.map(([x, y]) => [-x, y]).reverse()].map(([x, y]) => [X + x * W, Y + y * H]));
+  const oval = (x, y, w, h, n) => { for (let i = 0; i < n; i++) face.push({ x: x + w * sin((TAU * i) / n), y: y + h * Math.cos((TAU * i) / n) }); };
+  for (const way of [-1, 1]) {
+    oval(X + way * 10, Y + 51, 6.5, 9, 16);
+    oval(X + way * 10, Y + 49, 2, 3, 5);
+  }
+  const grin = (low) => Array.from({ length: 17 }, (_, i) => [X + 29 * (i / 8 - 1), Y + 32 - low * (1 - (i / 8 - 1) ** 2)]);
+  trace(3, ...grin(7), ...grin(20).reverse());
+  trace(3, ...Array.from({ length: 11 }, (_, i) => { const r = i % 2 ? 3.2 : 7; return [X + r * sin((TAU * i) / 10), Y + H + 7 + r * Math.cos((TAU * i) / 10)]; }));
+  coro("Coro Singing Tree", "Coro", face);
   return { models, skipped: [] };
 }
 
@@ -802,7 +869,9 @@ function renderLayer(
       lum = 0,
       white = 0;
     let reveal=1;
-    if(opening){
+    if(scene.effect===127){
+      // Blackout: k, lum and white stay at zero. Fades still ease into the dark.
+    }else if(opening){
       const dx=(X-ox)*aspect,dy=Y-oy;
       const rx=dx*cs-dy*sn, ry=dx*sn+dy*cs;
       const dist=revealDistance(scene.effect,rx,ry,opts.Points);

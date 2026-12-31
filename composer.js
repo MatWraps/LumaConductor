@@ -26,7 +26,7 @@ const set=(id,value)=>{
 const levels=["Gentle","Balanced","Expressive","High energy"];
 const groupNames=["Overview","Music","Show style","Colors","Sections","Instruments","AI Director","Show rules"];
 import {setupStage,stageBrief,stageFields} from "./stage-ui.js";
-const fields=[...stageFields,"autoStyle","method","power","variety","contrast","freedom","themes","anticipate","parts","autoReveal","cgShape","useSounds","paletteMode","styleGrid","myRotation","favColors","favEffects","bandActive","bandDensity","cgEnergy"];
+const fields=[...stageFields,"autoStyle","method","power","variety","contrast","freedom","themes","anticipate","followMusic","finish","parts","autoReveal","cgShape","useSounds","paletteMode","styleGrid","myRotation","favColors","favEffects","bandActive","bandDensity","cgEnergy"];
 const routes=["kick","snare","bass","melody","vocals","hats"];
 function profileEnergy(style){
   if(["Christmas Eve","Classic","Midnight Snow","Winter","Orchestral","Glacier","Noir"].includes(style))return 0;

@@ -22,6 +22,7 @@ if (location.hostname === "127.0.0.1") {
     notify("close");
   });
 }
+setupReport();
 await preference().catch(() => {});
 startApp();
 setupBench();
@@ -32,9 +33,12 @@ import { setupAssistant } from "./assistant.js";
 import { setupDeep } from "./deep.js";
 import { setupRules } from "./rules.js";
 import { setupSettings } from "./settings.js";
+import { setupReport } from "./report.js";
+import { setupCheck } from "./check-ui.js";
 setupAssistant();
 setupDeep();
 setupSettings();
+setupCheck();
 await setupRules().catch(() => {});
 setupWorkspaceModes();
 

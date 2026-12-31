@@ -5,6 +5,8 @@ import { session as s } from "./session.js";
 import { $, info } from "./app.js";
 import { presets, fx } from "./engine.js";
 import { matches } from "./motion.js";
+import { songMap, partCurves, HOME } from "./songmap.js";
+import { follow } from "./follow.js";
 
 let track;
 const keywords=[
@@ -114,7 +116,8 @@ export function addSparkleEnding(plan,a,frames){
   const protectedTail=plan.clips.some(c=>c.end>start&&c.start<end&&
     (c.effect>=92&&c.effect<=102||c.effect>=121||c.params?.["Rising fill"]))||
     plan.directed?.notes?.trim()||plan.sectionPlan?.rows?.some(r=>r.end>start&&(r.style||r.color));
-  const takeover=softEnd&&!protectedTail;
+  // Never fade out early over music that is still playing at full strength.
+  const takeover=softEnd&&!protectedTail&&!plan.follow;
   const span=end-start;
   plan.clips.push({effect:1,target:"All",lane:1+plan.clips.reduce((v,c)=>Math.max(v,c.lane),0),
     start,end,speed:1,pick:last.edit.palette||plan.palette,reverse:false,
@@ -279,6 +282,47 @@ function cluster(rows){
   }
 }
 import {genres,ownSections,soft as softGenre,stageCues,stageOptions,stageMotion,roleClip,recurringSwells,supportSolo,alignReturns,openingSwell,swellPeaks,backingLevels} from "./stage.js";
+// Slow & Gentle keeps its own long candlelight phrases. Your own rotation and favorites keep the old planner too.
+export const followsMusic=plan=>$("followMusic").checked&&!s.silent&&!!(s.analysis.deep||s.analysis.rms)&&
+  !$("myRotation").checked&&!$("favEffects").checked&&plan.style!=="Christmas Eve";
+export function followTake(plan,cues,draft,take,blocked){
+  const mode=$("method").value,ai=mode==="director",o=stageOptions(s,$),step=draft.step,frames=draft.frames;
+  const marks=mode==="quick"?[]:readCues();
+  if(ai){
+    plan.stage=o;
+    cues=stageCues(plan,cues,o,$,s);
+    plan.dynamics=Math.min(100,Math.round(plan.dynamics*(.57+o.response*.006)));
+  }
+  // The planner already sets every level from the recording. Full dynamics on top would count quiet passages twice.
+  plan.dynamics=Math.round(plan.dynamics*.5);
+  const freedom=ai?Number($("freedom").value):1;
+  const gentle=lyrical.has(plan.style)||plan.style==="Noir"||ai&&softGenre(o.g);
+  const fixed=!!ownSections(s)||$("styleGrid").value!=="0"||cues.some(c=>c.part.style||c.part.color||c.part.strength||c.part.accents===false);
+  const mapAt=coarse=>songMap(s.analysis,{frames,step,offset:draft.offset||0,sections:cues,fixed,
+    calm:coarse*[1,1.45,.65][take]*[1.4,1,.85,.7][freedom]*(gentle?1.25:1)});
+  const gaps=[...rests(s.analysis.rms),...(s.analysis.deep?.silences||[]).map(([a,b])=>[Math.round(a*40),Math.min(frames,Math.round(b*40))])]
+    .sort((a,b)=>a[0]-b[0]).reduce((out,[a,b])=>{
+      if(out.length&&a<=out.at(-1)[1])out.at(-1)[1]=Math.max(out.at(-1)[1],b);else out.push([a,b]);
+      return out;
+    },[]);
+  const active=s.analysis.deep&&$("bandActive").checked;
+  // Accents switched off means no hits at all. Without Deep Analysis there is nothing to route, so the usual props are used.
+  const routes=active?Object.fromEntries(instruments.map(([key])=>[key,$("band-"+key)?.value||"Off"])):s.analysis.deep?{}:HOME;
+  if(mode!=="quick")plan.directed={mode,...(ai?{freedom:freedomNames[freedom]}:{}),
+    notes:marks.map(m=>Math.floor(m.start/2400)+":"+((m.start%2400)/40).toFixed(3).padStart(6,"0")+" "+(m.kind==="Globe flurry"?"snow":m.kind==="Peppermint twist"?"walk":m.kind)).join("\n"),
+    themes:0,rests:gaps.length};
+  const look=style=>({effects:presets[style]?.[3]||plan.effects,...profiles[style]});
+  const curves=partCurves(s.analysis,frames),cap=Math.min(1000,Math.floor(50000/s.active.length));
+  // Very long songs get broader strokes from start to end instead of running out of layers part of the way.
+  for(const coarse of [1,1.6,2.6,4.5,9,20]){
+  follow(plan,{map:mapAt(coarse),coarse,curves,sections:cues,frames,step,models:s.active,take,freedom,gentle,blocked,look,marks,rests:gaps,routes,
+    parts:$("parts").checked,density:active?Number($("bandDensity").value):1,impacts:(s.master.musicSections||s.analysis.map?.cues||[]).filter(q=>q.label==="Drop").map(q=>q.start),events:s.analysis.deep?.events,hits:s.analysis.hits,
+    options:ai?o:{},reveal:ai&&freedom>0&&!gentle&&$("autoReveal").checked?{shape:$("cgShape").value}:null});
+    if(!plan.follow.full&&plan.arrangement.length<=cap)break;
+  }
+  if(mode!=="quick")soundLayers(plan);
+  return plan;
+}
 export function direct(plan,cues,draft,take){
   const o=stageOptions(s,$);
   const active=$("method").value==="director"&&!s.silent;
@@ -768,9 +812,9 @@ function candlelit(plan,rows,marks,take,level,parts){
 
 // Musical events become ordinary editable clips, including in Exact exports.
 const instruments = [
-  ["kick","Kick","Trees",52],["snare","Snare","Outline",48],
-  ["bass","Bass","Matrix",62],["melody","Melody","Solo",117],
-  ["vocals","Vocal phrases","Props",43],["hats","Hi-hats","Off",1]
+  ["kick","Kick",HOME.kick,52],["snare","Snare",HOME.snare,48],
+  ["bass","Bass",HOME.bass,62],["melody","Melody",HOME.melody,117],
+  ["vocals","Vocal phrases",HOME.vocals,43],["hats","Hi-hats",HOME.hats,1]
 ];
 export function openBand(){
   $("band").hidden=!s.analysis?.deep;
@@ -820,6 +864,8 @@ export function scoreInstruments(plan,take){
   };
   if(!d||!$("parts").checked||!$("bandActive").checked||$("myRotation").checked||
       $("favEffects").checked||!plan.arrangement.length)return plan;
+  // Every sound already has its own props all song in a take that follows the music.
+  if(plan.follow)return plan;
   const density=Number($("bandDensity").value);
   const trees=s.active.filter(m=>matches(m,"Trees")).sort((a,b)=>a.points[0].X-b.points[0].X);
   const beat=2400/plan.bpm;

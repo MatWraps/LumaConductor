@@ -102,6 +102,7 @@ function makeHitMixer(id, scope, clip = false) {
 
       draw();
       checkSession();
+      showCheck();
     }
   }
   function set(mix) {
@@ -242,6 +243,7 @@ function update() {
   lanes();
   draw();
   checkSession();
+  showCheck();
 }
 function mapLayout() {
   session.active = session.layout.models.filter((m) => m.enabled);
@@ -475,6 +477,8 @@ function clearArrangement() {
     edits: {},
     arrangement: null,
     omit: [],
+    check: undefined,
+    finished: undefined,
   };
   delete session.master.sectionPlan;
   delete session.master.stageSections;
@@ -834,10 +838,15 @@ async function post(url, body, id = "") {
     body,
   });
   const result = await res.json();
-  if (!res.ok) throw Object.assign(Error(result.error || "Export failed."), { refused: true });
+  if (!res.ok) {
+    noteError(url.split("?")[0], result.error || "failed");
+    throw Object.assign(Error(result.error || "Export failed."), { refused: true });
+  }
   return result;
 }
 import { preflight } from "./projects.js";
+import { noteError } from "./report.js";
+import { showCheck } from "./check-ui.js";
 function openExport(send = false) {
   session.pendingSend = null;
   session.sendMode = send;

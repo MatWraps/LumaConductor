@@ -9,6 +9,7 @@ import {
   presets,
   sin,
   TAU,
+  demoLayout,
 } from "./engine.js";
 import {
   score,
@@ -193,7 +194,7 @@ for (let i = 0; i < fx.length; i++) {
     const a = new Uint8ClampedArray(m.points.length * 3);
     paint(m, i>=121&&i<=126?show.scenes[0].end-2:10, show, a);
     assert(
-      a.some((x) => x > 0),
+      a.some((x) => x > 0) === (fx[i] !== "Blackout"),
       fx[i] + " output",
     );
     paint(m, 679, show, a);
@@ -969,6 +970,202 @@ import {ownSections} from "./stage.js";
   assert(cue.manual&&cue.cues[1].label==="Drop","show sections use the correction");
   const st={master:{},analysis:{map:cue}};
   assert(classify(cue.cues,"Rock",ownSections(st))[1].label==="Drop"&&!ownSections({master:{},analysis:{map:deepMusic({frames:1600,step:20},base)}}),"genre never renames a corrected section");
+}
+
+// Show finish, show check and problem report.
+import { finish, bigMoments, musicEnd, BLACKOUT } from "./finish.js";
+import { flashes, checkTake, judge, measure } from "./showcheck.js";
+import { cause, skipReason, layoutFacts } from "./report.js";
+{
+  const cast=(names,trees)=>names.map((n,i)=>({name:n,role:trees.includes(n)?"Tree 360":"Outline",enabled:true,rank:i,count:names.length,
+    points:Array.from({length:40},(_,k)=>({x:i*10+k%5,y:k>>3,X:(i+.5)/names.length,Y:k/40,r:.3,angle:0,u:(k%5)/2-1,v:k/40,az:(k%5)/5,line:k/39,dist:.4,theta:0,seed:(k*37%41)/41}))}));
+  const frames=2400,rms=new Float32Array(frames).fill(.5),env=new Float32Array(6000).fill(.6);rms.fill(0,2320);
+  const flat=()=>new Float32Array(frames).fill(.6);
+  const analysis={rms,env,levels:flat(),bass:flat(),treble:flat(),hits:[flat(),flat(),flat()].map(h=>h.fill(0))};
+  const cues=[["Verse",600],["Build",960],["Drop",1500],["Verse",1800],["Chorus",frames]];
+  const make=(style="Rave")=>{
+    const sections=cues.map(([label,end],i)=>({label,start:i?cues[i-1][1]:0,end}));
+    return {style,palette:"Acid wash",colors:palettes["Acid wash"].slice(),effects:[0],intensity:80,bars:4,bpm:120,offset:0,fade:true,dynamics:0,tones:{},musicSections:sections,
+      arrangement:sections.map((q,i)=>({end:q.end,source:i,look:style,edit:{effect:0,palette:"Acid wash",speed:1,fades:{rise:12,fall:0,curve:"smooth"}}})),
+      clips:sections.map(q=>({start:q.start,end:q.end,effect:16,target:"Trees",lane:2,opacity:100,blend:"Replace",speed:1,pick:"Acid wash"}))};
+  };
+  const build=p=>score(timeline(60,p,env),analysis);
+  const run=(plan,models,extra={})=>finish(plan,{show:build(plan),analysis,models,...extra});
+  const names=["Left","TreeA","TreeB","TreeC","Roof","Right"],yard=cast(names,["TreeA","TreeB","TreeC"]);
+  const plan=run(make(),yard),black=plan.clips.filter(c=>c.effect===BLACKOUT);
+  assert(black.some(c=>c.target==="All"&&!c.except&&c.end===960&&c.start===940),"one beat of black ends exactly on the drop");
+  assert(plan.arrangement[2].edit.fades.rise===0,"the drop scene starts at full strength");
+  const steps=black.filter(c=>c.except).sort((a,b)=>a.start-b.start);
+  assert(steps.length===3&&steps[0].except.length>steps[2].except.length&&steps[2].except.every(n=>n.startsWith("Tree")),"the house clears first and trees go last");
+  const shown=build(plan),rgb=new Float32Array(120);
+  for(const m of yard){
+    paint(m,950,shown,rgb,0);assert(rgb.every(v=>v===0),"blackout is truly black");
+    paint(m,960,shown,rgb,0);assert(rgb.some(v=>v>20),"light is back on the drop frame");
+    paint(m,frames-1,shown,rgb,0);assert(rgb.every(v=>v===0),"ends dark");
+  }
+  const first=plan.clips.filter(c=>c.start===0&&c.target.startsWith("@Tree"));
+  assert(first.length===3&&new Set(first.map(c=>!!c.reverse+"/"+c.speed)).size===3&&new Set(first.map(c=>c.lane)).size===3,"three trees move three ways on their own lanes");
+  const looks=at=>plan.clips.find(c=>c.start===at&&c.target==="@TreeA").effect;
+  assert(looks(0)===16&&looks(1500)!==16,"a returning verse gets another tree look");
+  assert(plan.clips.every(c=>Number.isInteger(c.start)&&Number.isInteger(c.end)&&c.end>c.start&&c.speed>=.1&&c.speed<=4&&c.tree===undefined),"finish makes valid clips");
+  assert(!run(make("Classic"),yard).clips.some(c=>c.effect===BLACKOUT&&c.end===960),"gentle styles keep flowing");
+  assert(!run(make(),yard,{blocked:new Set([BLACKOUT])}).clips.some(c=>c.effect===BLACKOUT),"Show rules can block blackouts");
+  for(const [who,trees] of [[["Only"],[]],[["TreeA"],["TreeA"]],[["Left","Right"],[]],[names,[]]]){
+    const models=cast(who,trees),p=run(make(),models);
+    assert(p.clips.filter(c=>c.except).every(c=>c.except.length<models.length+1)&&p.clips.some(c=>c.end===960&&c.effect===BLACKOUT),"finish works with "+who.length+" props and "+trees.length+" trees");
+  }
+  const chorus=make();chorus.musicSections=chorus.musicSections.map(q=>q.label==="Drop"?{...q,label:"Chorus"}:q);
+  const chorusPlan=structuredClone(chorus);
+  const kept=run(chorus,yard).clips.find(c=>c.effect===BLACKOUT&&c.end===960);
+  assert(kept.except.length===3&&kept.except.every(n=>n.startsWith("Tree")),"a chorus after a build keeps its trees lit");
+  const loud=new Float32Array(frames).fill(.5),end=make(),show=build(end);finish(end,{show,analysis:{...analysis,rms:loud},models:yard});
+  assert(end.masterFade.fall===60&&!end.clips.some(c=>c.effect===BLACKOUT&&c.end===frames),"music to the last second fades out");
+  const over=make();run(over,yard);
+  over.clips.push({start:700,end:955,effect:124,target:"All",lane:4,opacity:100,blend:"Screen",speed:1,pick:"Acid wash"});
+  const covered=build(over);for(const m of yard){paint(m,950,covered,rgb,0);assert(rgb.every(v=>v===0),"nothing draws over a blackout")}
+  const stack=make();stack.clips=[[0,100,0],[10,200,1],[110,180,2]].map(([start,end,effect])=>({start,end,effect,target:"All",lane:1,opacity:100,blend:"Replace",speed:1,pick:"Acid wash"}));
+  const [low,mid,high]=run(stack,[yard[3]]).clips;
+  assert(low.lane<mid.lane&&mid.lane<high.lane,"opening up a lane keeps what covers what");
+  const alone4=cast(["Roof","Door","Path","Wall"],[]),some=run(structuredClone(chorusPlan),alone4).clips.find(c=>c.effect===BLACKOUT&&c.end===960);
+  assert(some.except?.length===1,"a chorus never goes fully black, even without trees");
+  const full=make();full.clips=Array.from({length:1400},(_,i)=>({start:0,end:600,effect:i%2,target:"All",lane:1+(i%3)*700,opacity:100,blend:"Screen",speed:1,pick:"Acid wash"}));
+  const packed=run(full,[yard[3]]).clips;
+  assert(packed.every(c=>Number.isInteger(c.lane)&&c.lane>=1&&c.lane<=1500),"very full shows stay inside the lane limit");
+  const strobe=await measure({frames:400},yard,(m,f,_,rgb,pos)=>rgb.fill(f%8===1?255:0,pos,pos+3*m.points.length));
+  assert(flashes(strobe.mean).worst>=5,"a strobe of single frames is seen");
+  const mixed=cast(["Roof","Door","Path","T1","T2","T3"],["T1","T2","T3"]),stages=run(structuredClone(chorusPlan),mixed).clips.filter(c=>c.effect===BLACKOUT&&c.end<=960);
+  assert(stages.length>1&&stages.every(c=>["T1","T2","T3"].every(n=>c.except.includes(n))),"trees never blink off before a chorus");
+  // Bigger yards, level meters on the base layer, and blocked effects.
+  const forest=Array.from({length:12},(_,i)=>"T"+i),wood=cast(forest,forest),many=run(make(),wood);
+  const ways=forest.map(n=>many.clips.filter(c=>c.start===0&&c.effect===16&&!c.except?.includes(n)));
+  assert(ways.every(w=>w.length===1)&&new Set(ways.slice(0,4).map(w=>w[0])).size===4,"twelve trees move in four ways, each lit once");
+  for(const models of [yard,wood]){
+    const meters=make();meters.clips=[];meters.arrangement[0].edit.effect=58;
+    const ban=new Set([17,67]),p=run(meters,models,{blocked:ban});
+    assert(models.filter(m=>m.role==="Tree 360").every(m=>p.clips.some(c=>c.start===0&&c.end===600&&(c.target==="Trees"||c.target==="@"+m.name)&&!c.except?.includes(m.name))),"meters never show on trees");
+    await checkTake(p,build,models,analysis,paint,{blocked:ban});
+    assert(!p.clips.some(c=>ban.has(c.effect)),"blocked effects stay out");
+  }
+  assert(run(make(),yard,{limit:5}).clips.length<=6,"finish respects the layer limit");
+  const section=(label,start,end)=>({label,start,end});
+  assert(bigMoments({step:20,sections:[section("Break",0,400),section("Chorus",400,900)]}).length===0&&
+    bigMoments({step:20,impacts:[401],sections:[section("Break",0,400),section("Chorus",400,900)]}).length===1,"a renamed drop still counts");
+  assert(bigMoments({step:20,sections:[section("Build",0,400),section("Drop",400,500),section("Build",500,600),section("Drop",600,900)]}).length===1,"blackouts stay special");
+  assert(musicEnd(analysis,frames)===2320,"silence at the end is not music");
+  assert(flashes(Array.from({length:100},(_,i)=>i%4<2?.9:.1)).windows.length>0&&flashes(Array(100).fill(.5)).worst===0&&
+    flashes(Array.from({length:200},(_,i)=>i%20<10?.9:.1)).worst<=3,"flash counting");
+  // A take with a hole, a late drop and a prop that never lights gets repaired.
+  const broken=make();broken.finished={};broken.arrangement[2].edit.fades={rise:200,fall:0,curve:"smooth"};
+  broken.arrangement[3].empty=true;broken.clips=[{start:0,end:frames,effect:67,target:"@Roof",lane:3,opacity:100,blend:"Replace",speed:1,params:{"Light level":[[0,0]]}}];
+  const before=judge(broken,Object.assign(build(broken),{cast:yard}),analysis,await measure(build(broken),yard,paint));
+  const bad=before.filter(r=>!r.ok).map(r=>r.id);
+  assert(["land","gaps","props"].every(id=>bad.includes(id)),"problems are found: "+bad);
+  const fixed=await checkTake(broken,build,yard,analysis,paint);
+  assert(["land","gaps","props"].every(id=>fixed.find(r=>r.id===id).ok&&fixed.find(r=>r.id===id).fixed),"problems are repaired: "+JSON.stringify(fixed.filter(r=>!r.ok)));
+  const alone=make(),count=alone.clips.length;await checkTake(alone,build,yard,analysis,paint,{fix:false});
+  assert(alone.clips.length===count,"report-only checks change nothing");
+  assert(cause('Cannot find "Our Song.mp3" in D:\\Shows\\Smith Family')==="not found"&&cause("Acid wash · 1 effect · Smith Roof")==="other","errors become causes, never text");
+  assert(skipReason("A · DmxSmith")==="other reason"&&skipReason("A · DmxSkull")==="type DmxSkull","only known types");
+  assert(skipReason("Smith Roof · Cube")==="type Cube"&&skipReason("Roof · Smith special")==="other reason"&&skipReason("A · B · Shadow model")==="Shadow model","skip reasons come from a fixed list");
+  const facts=layoutFacts({models:[{enabled:true,points:[1,2]},{enabled:false,points:[1]}],skipped:["Smith cube · Cube","Other · Cube"]}).join("|");
+  assert(facts.includes("1 of 2, 2 lights")&&facts.includes("2 × type Cube")&&!facts.includes("Smith"),"layout facts: "+facts);
+}
+{
+  const demo=demoLayout().models,has=(role,n)=>demo.filter(m=>m.role===role&&m.name.startsWith("Coro ")).length===n;
+  assert(has("Snowflake",2)&&has("Coro",6)&&demo.some(m=>m.name==="Coro Singing Tree"),"the demo yard has coro props");
+  assert(new Set(demo.map(m=>m.name)).size===demo.length&&demo.every(m=>m.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.y>=0&&p.x>=0&&p.x<=1040)),"demo props have their own names and stay in the yard");
+}
+// Follow the music: the song map finds real changes, and the planner acts only on them.
+import { value as paramValue } from "./spatial.js";
+import { songMap, partCurves, HOME } from "./songmap.js";
+import { follow, followLevel, attacks } from "./follow.js";
+{
+  const frames=3840,step=20,on=(spans,v)=>Array.from({length:frames},(_,f)=>spans.some(([a,b])=>f>=a&&f<b)?v:0);
+  // 120 BPM, 48 bars of 80 frames. Voice alone, band enters at 960, one bar out at 1760, voice returns 2560, silence 3200-3400.
+  const drums=on([[960,1760],[1840,2560]],180),bass=on([[960,1760],[1840,2560]],170),vocals=on([[0,960],[2560,3200],[3400,frames]],150),other=on([[0,3200],[3400,frames]],60);
+  const mix=drums.map((v,f)=>v||bass[f]?220:vocals[f]?90:other[f]?40:0);
+  const deep={format:"LumaAnalysis/1",duration:96,meter:4,methods:{stems:"demucs"},tempo:{bpm:120},beats:Array.from({length:192},(_,i)=>i/2),downbeats:Array.from({length:48},(_,i)=>i*2),
+    vocals:[[0,24],[64,80],[85,96]],events:{snare:[],kick:[]},curves:{energy:{mix,drums,bass,vocals,other},hits:[[],[],[]]},silences:[[80,85]]};
+  const sections=[["Verse",960],["Drop",2560],["Verse",3000],["Chorus",frames]].map(([label,end],i,all)=>({label,start:i?all[i-1][1]:0,end,part:{}}));
+  const map=songMap({deep},{frames,step,sections});
+  const starts=map.scenes.map(q=>q.start);
+  assert([960,1760,1840,2560].every(f=>starts.includes(f)),"real changes start scenes: "+starts);
+  assert(!starts.some(f=>f>0&&f<960||f>960&&f<1760||f>1840&&f<2560),"nothing changes while the music holds: "+starts);
+  const drop=map.scenes.find(q=>q.start===960),gap=map.scenes.find(q=>q.start===1760);
+  assert(drop.enters.includes("drums")&&drop.enters.includes("bass")&&drop.leaves.includes("vocals")&&drop.size===3,"instruments that enter and leave are named");
+  assert(gap.short&&gap.leaves.includes("drums"),"one bar without the band is its own moment");
+  const fixed=songMap({deep},{frames,step,sections,fixed:true}).scenes.map(q=>q.start);
+  assert(sections.every(q=>fixed.includes(q.start)),"sections set by hand always start a scene: "+fixed);
+  const basic=songMap({rms:Float32Array.from(mix,v=>v/600),bass:Float32Array.from(bass,v=>v/255),treble:Float32Array.from(other,v=>v/255),hits:[Float32Array.from(drums,v=>v/255),new Float32Array(frames),new Float32Array(frames)]},{frames,step,sections});
+  assert([960,2560].every(f=>basic.scenes.some(q=>Math.abs(q.start-f)<=step)),"works without Deep Analysis");
+  assert(songMap({rms:new Float32Array(200),bass:new Float32Array(200),treble:new Float32Array(200)},{frames:200,step:20,sections:[{label:"Verse",start:0,end:200}]}).scenes.length===1,"a silent file is one scene");
+  const keys=followLevel(map,i=>map.level.mix[i],900,1100);
+  assert(keys[0][0]===0&&keys.at(-1)[0]===1&&keys.every(([x,v],i)=>v>=0&&v<=2&&(!i||x>keys[i-1][0])),"valid keyframes");
+  const jump=keys.findIndex(([x])=>x*199+900>=959.5);
+  assert(keys[jump][1]>keys[jump-1][1]*1.8,"a jump in the music stays a jump in the lights");
+  assert(followLevel(map,i=>i%2,0,frames).length<=101,"never more keyframes than a clip can hold");
+  const plucks=new Float32Array(400);for(const f of [40,120,200,280])for(let k=0;k<30;k++)plucks[f+k]=Math.exp(-k/8);
+  assert(attacks(plucks,0,400,10).map(q=>q.f).every((f,i)=>Math.abs(f-[40,120,200,280][i])<=1)&&attacks(plucks,0,400,10).length===4,"finds each note once");
+  const cast=["Left","TreeA","TreeB","TreeC","Pole","Star","Roof"].map((name,i)=>({name,role:name.startsWith("Tree")?"Tree 360":name==="Pole"?"Matrix":name==="Star"?"Snowflake":"Outline",enabled:true,points:[{X:i/6,Y:.5}]}));
+  const plan=(extra={},models=cast)=>follow({style:"Main Stage",palette:"Acid wash",effects:[0,18,67],clips:[]},{map,curves:partCurves({deep},frames),sections,frames,step,models,take:0,freedom:1,gentle:false,
+    look:()=>({trees:[16,18,25],quiet:[67],peak:[84,0],effects:[0,67]}),rests:[[3200,3400]],routes:HOME,parts:true,events:deep.events,options:{},...extra});
+  const valid=p=>p.arrangement.at(-1).end===frames&&p.arrangement.every((r,i)=>r.end>(p.arrangement[i-1]?.end||0))&&p.clips.every(c=>Number.isInteger(c.start)&&Number.isInteger(c.end)&&c.end>c.start&&c.end<=frames&&c.speed>=.1&&c.speed<=4&&c.lane>=1&&c.lane<=1500&&c.opacity>0&&c.opacity<=100&&c.fades.rise>=0&&c.fades.rise+c.fades.fall<c.end-c.start&&c.fades.rise<=400&&c.fades.fall<=400&&(c.elapsed||0)<=c.start&&(!c.hitMix||c.hitMix.length===3)&&Object.values(c.params||{}).every(k=>k.length<=101)&&
+    (c.elapsed===undefined||Number.isInteger(c.elapsed)&&c.elapsed>0)&&(!c.hitMix||c.hitMix.every(v=>v>=0&&v<=100))&&(c.params?.["Light level"]||[]).every(([x,v],i,k)=>x>=0&&x<=1&&v>=0&&v<=2&&(!i||x>k[i-1][0])));
+  const show=plan();
+  assert(valid(show),"follow makes valid clips");
+  const house=show.clips.filter(c=>c.target==="Outline"&&c.hitMix);
+  assert(house.length&&house.every(c=>c.start>=960&&c.end<=2560)&&!house.some(c=>c.start<1840&&c.end>1760),"the kick's props light only while drums play");
+  assert(new Set(house.map(c=>c.effect)).size===1,"a sound keeps its look all song");
+  assert(!show.clips.some(c=>c.start<3400&&c.end>3200)&&show.arrangement.some(r=>r.empty&&r.end===3400),"silence stays dark");
+  const trees=show.clips.filter(c=>c.lane>=2&&c.lane<=8&&c.start>=1840&&c.start<2560),before=show.clips.filter(c=>c.lane>=2&&c.lane<=8&&c.start===960);
+  assert(trees.length&&before[0].effect===trees[0].effect,"the look comes back after a one-bar gap");
+  for(const take of [0,1,2])for(const freedom of [0,1,2,3])for(const gentle of [false,true])assert(valid(plan({take,freedom,gentle})),"version "+take+", freedom "+freedom);
+  assert(valid(plan({parts:false}))&&!plan({parts:false}).clips.length,"one shared look when prop layers are off");
+  assert(valid(plan({},cast.filter(m=>m.role==="Outline")))&&valid(plan({},cast.slice(0,1)))&&valid(plan({},Array.from({length:20},(_,i)=>({...cast[1],name:"T"+i})))),"yards without trees, with one prop and with 20 trees");
+  const few=plan({blocked:new Set([16,17,18,67,8,10])});
+  assert(valid(few)&&!few.clips.some(c=>[16,17,18,8,10].includes(c.effect))&&few.arrangement.every(r=>r.edit.effect!==67),"blocked effects stay out");
+  assert(plan({limit:9}).clips.length<=9,"layer limit");
+  const tiny=[0,40,45,200].map((start,i,all)=>({label:"Verse",start,end:all[i+1]??frames,part:i===1?{color:"Aurora",pick:"Aurora"}:{}}));
+  const small=songMap({deep},{frames,step,sections:tiny,fixed:true});
+  assert(tiny.every(q=>small.scenes.some(v=>v.start===q.start)),"sections shorter than a beat survive: "+small.scenes.map(q=>q.start));
+  assert(plan({map:small,sections:tiny}).arrangement.find(r=>r.end===45).edit.palette==="Aurora","and keep their own colors");
+  // Alternate kick-only and snare-only stretches: each one opens only its own props.
+  const hits=[0,1].map(k=>Float32Array.from({length:frames},(_,f)=>f%20===0&&(f<1360)===(k===0)?1:0)).concat(new Float32Array(frames));
+  const split=plan({hits}),opens=(target,f)=>{const c=split.clips.find(c=>c.target===target&&c.hitMix&&c.start<=f&&c.end>f);return c?paramValue(c.params["Light level"],(f-c.start)/(c.end-c.start-1),0):0};
+  assert(opens("Outline",1200)>2*opens("Props",1200)&&opens("Props",1600)>2*opens("Outline",1600),"kick props rest while only the snare plays");
+  const off=plan({routes:{},events:{snare:[880,890,900,910,920].map(f=>[f/40,.9]),cymbals:[[30,1]]}});
+  assert(!off.clips.some(c=>c.hitMix||[20,23].includes(c.lane)||c.target==="Outline"),"no accents at all when they are switched off");
+  assert(plan({routes:{...HOME,vocals:"Outline"}}).clips.some(c=>c.target==="Outline"&&c.start===0),"a sound sent to a prop plays there");
+  const one=plan({routes:{...HOME,kick:"@TreeA"}});assert(one.clips.some(c=>c.target==="@TreeA"&&c.hitMix?.[0])&&!one.clips.some(c=>c.target==="Trees"&&c.hitMix?.[0]),"a sound sent to one tree stays on it");
+  // Beats every half second but no bar lines, and a section that starts between two beats.
+  const loose={...deep,downbeats:[]};
+  assert(songMap({deep:loose},{frames,step,sections:tiny,fixed:true}).bars.every(f=>f%80===0),"extra section starts do not move the bar lines");
+  for(const [name,only] of [["kick",{kick:"x"}],["bass",{bass:"x"}],["vocals",{vocals:"x"}],["melody",{melody:"x"}]]){
+    const alone=name==="melody"?vocals.map(()=>0):vocals,soft={...deep,vocals:name==="melody"?[]:deep.vocals,curves:{...deep.curves,energy:{mix:mix.map(v=>v>200?v:v*.6),drums,bass,vocals:alone,other}}};
+    const as=t=>JSON.stringify(plan({routes:{[name]:t},map:songMap({deep:soft},{frames,step,sections}),curves:partCurves({deep:soft},frames)}).clips);
+    assert(as("Solo")!==as("Trees"),name+": passing between trees differs from all trees");
+    if(name==="kick"||name==="bass")assert(as("Trees")!==as("Off"),name+": all trees differs from off");
+  }
+  // Half an hour that swings between loud and quiet every eight seconds.
+  {const F=72000,wave=Array.from({length:F},(_,f)=>Math.floor(f/320)%2?10:180),zero=new Array(F).fill(0),long={format:"LumaAnalysis/1",duration:1800,meter:4,methods:{stems:"demucs"},tempo:{bpm:120},beats:Array.from({length:3600},(_,i)=>i/2),downbeats:[],vocals:[],events:{},curves:{energy:{mix:wave,drums:wave,bass:wave,vocals:zero,other:wave},hits:[[],[],[]]},silences:[]};
+   const eight=Array.from({length:8},(_,i)=>({...cast[1],name:"T"+i,points:[{X:i/8,Y:.5}]})),one=[{label:"Verse",start:0,end:F,part:{}}];let p;
+   for(const coarse of [1,1.6,2.6,4.5,9,20]){p=plan({frames:F,sections:one,map:songMap({deep:long},{frames:F,step,sections:one,calm:coarse*.65*.7}),curves:partCurves({deep:long},F),coarse,take:2,freedom:3,rests:[],events:{},models:eight},eight);if(!p.follow.full)break}
+   assert(!p.follow.full&&Math.max(...p.clips.map(c=>c.end))===F,"a restless half hour is lit to the end")}
+  const quietPart=plan({routes:{...HOME,kick:"Trees"},sections:sections.map(q=>({...q,part:{accents:false}}))});assert(!quietPart.clips.some(c=>c.hitMix),"accents off for a section reaches the trees too");
+  const panels=plan({take:2},Array.from({length:9},(_,i)=>({...cast[4],name:"P"+i})));assert(panels.clips.some(c=>c.target==="Matrix")&&!panels.clips.some(c=>c.target==="Matrix"&&(c.blend==="Replace"||c.effect===63)),"a sound that owns the whole yard does not black it out");
+  // Passing between trees changes tree on real bar lines, even with a section that starts between beats.
+  {const even={...loose,vocals:[],silences:[],curves:{...deep.curves,energy:Object.fromEntries(["mix","drums","bass","other"].map(k=>[k,new Array(frames).fill(180)]).concat([["vocals",new Array(frames).fill(0)]]))}};
+   const r=plan({routes:{bass:"Solo"},sections:tiny,rests:[],map:songMap({deep:even},{frames,step,sections:tiny,fixed:true}),curves:partCurves({deep:even},frames)});
+   const turns=r.clips.filter(c=>c.lane===24&&c.start>45&&!tiny.some(q=>q.start===c.start));assert(turns.length>9&&turns.every(c=>c.start%80===0),"tree passes land on bar lines: "+turns.slice(0,5).map(c=>c.start))}
+  for(const n of [1,9,60]){const many=Array.from({length:n},(_,i)=>({...cast[1],name:"T"+i,points:[{X:i/n,Y:.5}]}));assert(JSON.stringify(plan({routes:{bass:"Solo"}},many).clips)!==JSON.stringify(plan({routes:{}},many).clips),"bass still shows on "+n+" trees")}
+  assert(!plan({take:2},[cast[4]]).clips.some(c=>c.blend==="Replace"&&c.target==="Matrix"),"a single matrix is not blacked out");
+  // Two dropouts one beat apart share a cut. No scene may be empty.
+  {const out=f=>f>=740&&f<800||f>=820&&f<880,on2=v=>Array.from({length:frames},(_,f)=>out(f)?0:v),twice={...deep,vocals:[],silences:[],curves:{...deep.curves,energy:{mix:Array.from({length:frames},(_,f)=>out(f)?30:200),drums:on2(180),bass:on2(180),vocals:on2(0),other:on2(60)}}};
+   const m=songMap({deep:twice},{frames,step,sections:[{label:"Verse",start:0,end:frames}]});assert(m.scenes.every(q=>q.end>q.start&&q.y>q.x),"no empty scenes: "+m.scenes.map(q=>q.start))}
+  for(const [shape,tilt] of [["diamond",45],["121",0]]){const r=plan({options:{shapes:100},reveal:{shape}}).clips.filter(c=>c.lane===19);assert(r.length&&r.every(c=>c.effect===121&&c.params.Tilt[0][1]===tilt),shape+" reveal keeps its shape")}
+  assert(plan({limit:12}).follow.full&&!show.follow.full,"running out of layers is reported");
+  const outline=plan({},cast.filter(m=>m.role==="Outline"));assert(outline.clips.length&&!outline.clips.some(c=>c.target==="All"&&c.blend==="Replace"),"a yard without trees keeps its base look visible");
+  const word=plan({marks:[{start:400,kind:"Star topper"}]});assert(word.clips.some(c=>c.lane===40&&c.start===400),"lyric cues still show");
 }
 results.textContent =
   "Passed • keyframes, range regeneration, locks, 230 palettes, editable sections, motion speed, fades, crossfades, stereo beat detection, music hits, style sections, remapping, presets, section palettes, dynamics, drops, breaks, model mapping, ready-made props, timing, gaps, layers, deep analysis, show rules and all " + fx.length + " effects";

@@ -80,4 +80,4 @@ class StudioTests(unittest.TestCase):
             vault.options(dict(action="workspace", key="other", value="bad"))
 
     def test_catalog(self):
-        self.assertEqual(len(CATALOG), 127)
+        self.assertEqual(len(CATALOG), 128)

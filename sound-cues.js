@@ -112,6 +112,8 @@ export function soundLayers(plan,opening){
   for(const c of events.filter(e=>!e.off).sort((a,b)=>a.start-b.start)){
     if((plan.directed.still||plan.stage?.g==="Classical"||plan.stage?.g==="Acoustic")&&!c.manual)continue;
     const {start,end,kind}=c;
+    // A take that follows the music has its own hits. Only silences and cues you set yourself go on top.
+    if(plan.follow&&!c.manual&&kind!=="Silence")continue;
     if(opening&&!c.manual&&kind==="Impact"&&start===opening.onset)continue;
     let lane=14;while(ends[lane]>start)lane++;
     ends[lane]=end;

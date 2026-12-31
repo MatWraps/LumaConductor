@@ -5,10 +5,39 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+import json
+import prism
 from prism import Project
 
 
 class WindowlessTest(unittest.TestCase):
+    def test_editable_brightness_follows_light_level(self):
+        from native import brightness
+
+        cue = {"start": 100, "end": 201, "params": {"Light level": [[0, 0.4], [0.5, 0.4], [0.51, 1.2], [1, 1.2]]}}
+        curve = brightness(cue, 100, 201)
+        self.assertTrue(curve.startswith("C_VALUECURVE_Brightness=Active=TRUE|"))
+        self.assertNotIn(",", curve)
+        points = [tuple(map(float, p.split(":"))) for p in curve.split("Values=")[1].rstrip("|").split(";")]
+        self.assertEqual([p[0] for p in points], sorted({p[0] for p in points}))
+        self.assertEqual((points[0], points[-1]), ((0.0, 0.075), (1.0, 0.225)))
+        # The second half of a trimmed clip starts where the first half stopped.
+        half = brightness(dict(cue, start=151, trimBefore=51), 100, 201)
+        self.assertEqual(half, "C_SLIDER_Brightness=90")
+        self.assertEqual(brightness({"start": 0, "end": 40}, 70, 40), "C_SLIDER_Brightness=70")
+        # Older shows with a steady level look the same as before.
+        self.assertEqual(brightness({"start": 0, "end": 40, "params": {"Light level": [[0, 1]]}}, 100, 40), "C_SLIDER_Brightness=100")
+
+        def middle(keys):
+            text = brightness({"start": 0, "end": 11, "params": {"Light level": keys}}, 200, 11).split("Values=")[1].rstrip("|")
+            spots = [tuple(map(float, p.split(":"))) for p in text.split(";")]
+            (a, low), (b, high) = next(p for p in zip(spots, spots[1:]) if p[0][0] <= 5 / 11 <= p[1][0])
+            return 400 * (low + (high - low) * (5 / 11 - a) / (b - a))
+
+        self.assertAlmostEqual(middle([[0, 0], [1, 1]]), 100, delta=0.2)
+        self.assertAlmostEqual(middle([[0, 0], [1, 1]]), middle([[0, 0], [0.5, 0.5], [1, 1]]), delta=0.2)
+        self.assertEqual(brightness({"start": 0, "end": 40, "params": {"Light level": [[0, 2]]}}, 100, 40), "C_SLIDER_Brightness=100")
+
     def test_tab_lifetime(self):
         from prism import LocalServer, Handler
         with LocalServer(("127.0.0.1", 0), Handler) as server:
@@ -300,6 +329,30 @@ class LibraryTest(unittest.TestCase):
                 presets(dict(rev, items=[{}]), path)
             presets(dict(rev, items=[]), path)
             self.assertEqual(presets({}, path)["items"], [])
+
+
+class ReportTests(unittest.TestCase):
+    def test_report_hides_the_user_name(self):
+        home = str(Path.home())
+        found = {"windows": True, "path": home + "\\Programs\\xLights.exe", "version": "2026.23", "custom": True, "missing": home + "\\old"}
+        with patch.object(prism.bridge, "program_status", return_value=dict(found)), \
+                patch.object(prism.deep, "pack_status", return_value={"ready": True, "gpu": "nvidia"}):
+            facts = prism.report_facts()
+        text = json.dumps(facts)
+        self.assertNotIn(Path.home().name, text)
+        self.assertNotIn("path", facts["xlights"])
+        self.assertEqual(prism.xlights_place(r"D:\xLights\xLights.exe"), "on D: in the usual folder")
+        self.assertEqual(prism.xlights_place(r"G:\Karma\Smith Christmas\xLights.exe"), "on G: in a custom folder")
+        self.assertEqual(prism.xlights_place("\\\\Smith-PC\\x\\xLights.exe"), "on a network folder")
+        self.assertIs(facts["xlights"]["missing"], True)
+        self.assertEqual(facts["pack"], "ready, graphics: nvidia")
+
+    def test_blackout_becomes_the_off_effect(self):
+        cue = {"effectName": "Blackout", "target": "All", "blend": "Replace"}
+        for role in ("Outline", "Tree 360"):
+            name, settings = prism.write_native.__globals__["translate"](cue, {"name": "x", "role": role})
+            self.assertEqual(name, "Off")
+            self.assertIn("T_CHOICE_LayerMethod=Normal", settings)
 
 
 if __name__ == "__main__":

@@ -132,13 +132,15 @@ export function value(points, t, fallback) {
   }
   return points.at(-1)[1];
 }
+// Asked for every prop on every frame, so each effect's list is built once.
+const known = new Map();
 export function parameters(scene, frame) {
   if (!scene.params) return {};
   const t = clamp(
       (frame - scene.start) / Math.max(1, scene.end - scene.start - 1),
     ),
     res = {};
-  for (const [k, min, max, step, def] of fields(scene.effect)) {
+  for (const [k, min, max, step, def] of known.get(scene.effect) || known.set(scene.effect, fields(scene.effect)).get(scene.effect)) {
     const v = Math.max(min, Math.min(max, value(scene.params[k], t, def)));
     res[k] = step === 1 ? Math.round(v) : v;
   }

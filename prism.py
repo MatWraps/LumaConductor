@@ -58,6 +58,7 @@ ASSETS = {
     "rules-core.js",
     "rules.js",
     "settings.js",
+    "finish.js", "songmap.js", "follow.js", "showcheck.js", "check-ui.js", "report.js",
     "deep.css",
 }
 LOCK = threading.Lock()
@@ -458,6 +459,41 @@ def palette_favorites(request, path):
     return items
 
 
+def xlights_place(path):
+    """Where xLights is, without folder names: they can hold a person's or a show's name."""
+    text = str(path).replace("/", "\\").lower()
+    if text.startswith("\\\\"):
+        return "on a network folder"
+    drive = text[:2].upper() if text[1:2] == ":" else "unknown drive"
+    usual = text[2:] in ("\\program files\\xlights\\xlights.exe", "\\program files (x86)\\xlights\\xlights.exe", "\\xlights\\xlights.exe")
+    return f"on {drive} in " + ("the usual folder" if usual else "a custom folder")
+
+
+def report_facts():
+    """Facts for the problem report. No path, name or message text leaves this function."""
+    import platform
+    import re
+
+    found = bridge.program_status("status")
+    try:
+        status = deep.pack_status()
+        pack = "ready" if status["ready"] else "not installed"
+        if status.get("gpu"):
+            pack += ", graphics: " + status["gpu"]
+    except Exception:
+        pack = "could not check"
+    return {
+        "version": VERSION,
+        "system": " ".join(x for x in (platform.system(), platform.release(), platform.version(), platform.machine()) if x),
+        "xlights": {
+            "windows": found.get("windows"), "found": bool(found.get("path")), "version": (re.match(r"\d{4}(?:\.\d{1,3}){0,3}", str(found.get("version") or "")) or [""])[0],
+            "place": xlights_place(found["path"]) if found.get("path") else "",
+            "custom": bool(found.get("custom")), "missing": bool(found.get("missing")),
+        },
+        "pack": pack,
+    }
+
+
 DEEP_JSON = {
     "/settings": lambda r: deep.update_settings(r) if r else deep.settings_view(),
     "/folders": deep.browse_folders,
@@ -470,6 +506,7 @@ DEEP_JSON = {
     "/deep/cached": deep.cached,
     "/deep/corrections": deep.corrections,
     "/updates": deep.check_updates,
+    "/report": lambda r: report_facts(),
 }
 
 

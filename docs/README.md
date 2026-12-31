@@ -1,5 +1,6 @@
 # LumaConductor 4 guides
 
+- [What’s new in 4.2](Release-4.2.0.md)
 - [What’s new in 4.1.1](Release-4.1.1.md)
 - [What’s new in 4.1.0](Release-4.1.0.md)
 - [What’s new in 4.0.3](Release-4.0.3.md)

@@ -50,7 +50,7 @@ def translate(cue, model):
         }.get(key, "Left-Right")
         name = "SingleStrand"
         options = f"E_NOTEBOOK_SSEFFECT_TYPE=Chase,E_CHOICE_SingleStrand_Colors=Palette,E_CHOICE_Chase_Type1={direction},E_SLIDER_Number_Chases=2,E_SLIDER_Color_Mix1=35,E_TEXTCTRL_Chase_Rotations={2 * rate:.2f}"
-    settings = [options]
+    settings = [options] if options else []
     if "target" in cue:
         method = {
             "Replace": "Normal",
@@ -60,6 +60,49 @@ def translate(cue, model):
         }.get(cue["blend"], "Normal")
         settings.append("T_CHOICE_LayerMethod=" + method)
     return name, ",".join(settings)
+
+
+def brightness(cue, base, end):
+    """Palette settings for a cue's brightness. A moving light level becomes an xLights value curve.
+
+    end is where the light level stops counting. A dissolve can make the effect itself last longer."""
+    points = (cue.get("params") or {}).get("Light level")
+    if not points:
+        return f"C_SLIDER_Brightness={min(100, round(base))}"
+    points = sorted((float(x), float(y)) for x, y in points)
+    values = [y for _, y in points]
+    # Levels run up to 2 and xLights colors are full at 100. A level that moves above 1 gets some
+    # room, so its loud parts stay apart. Steady levels keep the brightness they always had.
+    room = 0.75 if max(values) > 1 and max(values) - min(values) > 0.01 else 1
+    level = lambda y: max(0.0, base * float(y) * room)
+    first = cue["start"] - (cue.get("trimBefore") or 0)
+    width = max(1, end + (cue.get("trimAfter") or 0) - first - 1)
+    length = max(1, cue["end"] - cue["start"])
+
+    def at(t):
+        before = points[0]
+        for x, y in points:
+            if t <= x:
+                gap = x - before[0]
+                return y if gap <= 0 else before[1] + (y - before[1]) * (t - before[0]) / gap
+            before = (x, y)
+        return points[-1][1]
+
+    curve = {0.0: level(at((cue["start"] - first) / width)), 1.0: level(at((cue["end"] - first) / width))}
+    for x, y in points:
+        spot = (first + x * width - cue["start"]) / length
+        if 0 < spot < 1:
+            curve[round(spot, 4)] = level(y)
+    # xLights draws straight lines between points, so a ramp that reaches full needs a point there.
+    for (a, low), (b, high) in list(zip(sorted(curve.items()), sorted(curve.items())[1:])):
+        if (low - 100) * (high - 100) < 0:
+            curve[round(a + (b - a) * (100 - low) / (high - low), 4)] = 100.0
+    curve = {x: min(100.0, v) for x, v in curve.items()}
+    if max(curve.values()) - min(curve.values()) < 1:
+        return f"C_SLIDER_Brightness={round(curve[0.0])}"
+    values = ";".join(f"{x:.4f}:{v / 400:.4f}" for x, v in sorted(curve.items()))
+    return ("C_VALUECURVE_Brightness=Active=TRUE|Id=ID_VALUECURVE_Brightness|Type=Custom|"
+            f"Min=0.00|Max=400.00|RV=TRUE|Values={values}|")
 
 
 def write_native(
@@ -76,11 +119,11 @@ def write_native(
         tail = min(
             400, max(0, int(scene.get("crossOut", 0))), max(0, frames - scene["end"])
         )
-        lanes.setdefault(base_lane, []).append(dict(scene, end=scene["end"] + tail))
+        lanes.setdefault(base_lane, []).append(dict(scene, end=scene["end"] + tail, levelEnd=scene["end"]))
     master = master or {}
     for cue in clips:
         if applies(model, cue["target"]) and model["name"] not in cue.get("except", []):
-            lanes.setdefault(cue["lane"] + 2, []).append(cue)
+            lanes.setdefault(cue["lane"] + 2, []).append(dict(cue, levelEnd=cue["end"]))
     for index, lane in enumerate(sorted(lanes, reverse=True)):
         if index:
             track = add(parent, "EffectLayer")
@@ -97,7 +140,7 @@ def write_native(
             scale = min(1, (cue["end"] - cue["start"]) / max(1, rise + fall))
             for kind, duration in (("Fadein", rise), ("Fadeout", fall)):
                 if duration > 0:
-                    settings += f",T_TEXTCTRL_{kind}={duration * scale / 40:.3f}"
+                    settings += ("," if settings else "") + f"T_TEXTCTRL_{kind}={duration * scale / 40:.3f}"
             ref, palette = str(len(db)), str(len(palettes))
             add(db, "Effect").text = settings
             values = []
@@ -105,17 +148,10 @@ def write_native(
                 color = "".join(f"{max(0, min(255, int(x))):02X}" for x in rgb)
                 values += [f"C_BUTTON_Palette{n}=#{color}", f"C_CHECKBOX_Palette{n}=1"]
             values.append(
-                "C_SLIDER_Brightness="
-                + str(
-                    min(
-                        100,
-                        round(
-                            intensity
-                            * cue.get("opacity", 100)
-                            * cue.get("musicGain", 1)
-                            / 100
-                        ),
-                    )
+                brightness(
+                    cue,
+                    intensity * cue.get("opacity", 100) * cue.get("musicGain", 1) / 100,
+                    cue["levelEnd"],
                 )
             )
             add(palettes, "ColorPalette").text = ",".join(values)

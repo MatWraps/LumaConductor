@@ -2,7 +2,7 @@
 
 Turn a song or silent animation into an editable xLights show. Import your layout, generate three takes and tune the timing, colors and movement on your own computer.
 
-[What’s new in 4.1.1](docs/Release-4.1.1.md) · [4.1.0](docs/Release-4.1.0.md) · [4.0.3](docs/Release-4.0.3.md) · [4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
+[What’s new in 4.2](docs/Release-4.2.0.md) · [4.1.1](docs/Release-4.1.1.md) · [4.1.0](docs/Release-4.1.0.md) · [4.0.3](docs/Release-4.0.3.md) · [4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
 
 ![LumaConductor 4 running the included demo with the AI sidebar and timeline](preview.png)
 

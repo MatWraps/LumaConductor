@@ -563,7 +563,9 @@ function score(show, analysis) {
     // A shape reveal is a mask for the completed composite, including prop layers.
     if(s.layers.some(c=>isReveal(c.effect))){
       // The long rising fill continues above the short transition mask.
-      const order=c=>c.effect===52&&c.params?.["Rising fill"]?.[0]?.[1]===1?2:Number(isReveal(c.effect));
+      // A blackout on a higher lane still covers all of it.
+      const reveals=Math.max(...s.layers.filter(c=>isReveal(c.effect)).map(c=>c.lane));
+      const order=c=>c.effect===127&&c.lane>reveals?3:c.effect===52&&c.params?.["Rising fill"]?.[0]?.[1]===1?2:Number(isReveal(c.effect));
       s.layers.sort((a,b)=>order(a)-order(b));
     }
     show.lookup.fill(i, s.start, s.end);
