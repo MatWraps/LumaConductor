@@ -754,7 +754,7 @@ async function generateShow() {
       for(const [i,p] of plans.entries())if(repairable.has(i)){
         const rows=await checkTake(p,programOf,session.active,session.analysis,paint,{blocked,
           tick:x=>{stopped();$("generate").textContent="Checking version "+(i+1)+" of 3 · "+Math.round(100*x)+"%"}});
-        p.check={rows,context:checkContext()};
+        p.check={rows,context:checkContext(true)};
       }
       stopped();
     }finally{$("generate").textContent=label}

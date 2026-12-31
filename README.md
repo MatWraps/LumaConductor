@@ -2,7 +2,7 @@
 
 Turn a song or silent animation into an editable xLights show. Import your layout, generate three takes and tune the timing, colors and movement on your own computer.
 
-[What’s new in 4.2](docs/Release-4.2.0.md) · [4.1.1](docs/Release-4.1.1.md) · [4.1.0](docs/Release-4.1.0.md) · [4.0.3](docs/Release-4.0.3.md) · [4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [All guides](docs/README.md)
+[What’s new in 4.2](docs/Release-4.2.0.md) · [4.1.1](docs/Release-4.1.1.md) · [4.1.0](docs/Release-4.1.0.md) · [4.0.3](docs/Release-4.0.3.md) · [4.0.2](docs/Release-4.0.2.md) · [What’s new in 4.0](docs/Release-4.md) · [Quick start](docs/LumaConductor-4.2.0-Quick-Start.pdf) · [All guides](docs/README.md)
 
 ![LumaConductor 4 running the included demo with the AI sidebar and timeline](preview.png)
 
@@ -14,13 +14,21 @@ Turn a song or silent animation into an editable xLights show. Import your layou
 | macOS | [Portable ZIP](https://github.com/MatWraps/LumaConductor/releases/latest) | Python 3.10+, open Start LumaConductor.command |
 | Linux | [Portable tar.gz](https://github.com/MatWraps/LumaConductor/releases/latest) | Python 3.10+, run `sh start.sh` after extraction |
 
-[Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-4.0.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-4.0.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
+[Installation and how-tos](docs/How-To.md) · [Two-page quick start](docs/LumaConductor-4.2.0-Quick-Start.pdf) · [Illustrated user guide](docs/LumaConductor-4.2.0-User-Guide.pdf) · [Tree sampler](docs/Tree-Sampler.json)
 
 ## Start with the music
 
 Choose **Auto Generate → Main Stage**. Let Auto suggest a genre, choose an occasion for colors and compare three versions. Try the included demo before importing your display.
 
 ![Simple Auto Generate with the Main Stage profile](docs/Auto-Generate.png)
+
+**Follow the music** changes the lights where the song changes. **Show finish** adds a dark beat before clear drops and ends the show dark. Both are on by default. [How they work](docs/Auto-Generate-4.md#follow-the-music)
+
+![Show finish and Follow the music under Show style](docs/Follow-the-Music.png)
+
+**Show check** lists what was measured, such as drops that land on time, dead spots and fast flashing.
+
+![Show check with every measurement passed](docs/Show-Check.png)
 
 **Advanced → AI Director** gives you separate controls for how often the effects change and how much they move. Use **My sequencing styles** to measure a reference XSQ or FSEQ. [Follow the Auto Generate walkthrough](docs/Auto-Generate-4.md).
 
@@ -42,24 +50,24 @@ Try **Make the trees a spinning galaxy** with the included demo. Open **AI → O
 
 Switch between Beginner and Advanced, or hide the sidebar. Choose **All props → Highlight**, drag across effects and choose a palette. The amber count shows which props share an effect.
 
-![Advanced workspace with individual prop rows and the AI sidebar](docs/Prop-Timeline.png)
+![Advanced workspace with individual prop rows](docs/Prop-Timeline.png)
 
 [Walk through the new workflows](docs/How-To.md) · [Share feedback or report an issue](https://github.com/MatWraps/LumaConductor/issues/new)
 
 ## Optional Deep Analysis
 
-Use **Music → Deep analysis** for local instrument separation, beat and section estimates, timed words and additional xLights timing tracks. The optional Analysis Pack downloads extra tools and models. Check the detected cues by ear, and choose **Correct…** to fix sections and drum hits. [Install and review the analysis](docs/Deep-Analysis.md) · [Route instrument accents](Instrument%20Accents%20Guide.md)
+Use **Music → Deep analysis** for local instrument separation, beat and section estimates, timed words and additional xLights timing tracks. The optional Analysis Pack downloads extra tools and models. Check the detected cues by ear, and choose **Correct…** to fix [sections and drum hits](docs/Deep-Analysis.md#correct-a-mistake). [Install and review the analysis](docs/Deep-Analysis.md) · [Route instrument accents](Instrument%20Accents%20Guide.md)
 
 ## What you can make
 
-- Build scenes from 127 effects, including 180° and 360° trees, matrices, whole-house sweeps, and music-reactive layers.
+- Build scenes from 128 effects, including 180° and 360° trees, matrices, whole-house sweeps, and music-reactive layers.
 - Match colors and styles to song sections. Save favorite palettes or sample colors from a photo.
 - Drag clips, adjust fades and speed, lock a section, and regenerate around it.
 - Save projects, recover local autosaves and record a preview video in a supported browser.
 
 ## xLights workflow
 
-All platforms support saved layout XML import and XSQ export. **Exact** uses RGB clips for custom motion. **Editable** approximates effects with native xLights controls. Open and render the XSQ in xLights on Mac and Linux. Direct Send and FSEQ are Windows-only. Please report platform-specific issues with the browser, OS and xLights version.
+All platforms support saved layout XML import and XSQ export. **Exact** uses RGB clips for custom motion. **Editable** approximates effects with native xLights controls and carries brightness changes. Open and render the XSQ in xLights on Mac and Linux. Direct Send and FSEQ are Windows-only. Please report platform-specific issues with the browser, OS and xLights version.
 
 Project snapshots and exports can include music, layout information and personal paths. Keep them private. LumaConductor is independent of xLights. Team palettes are unofficial color interpretations.
 

@@ -51,7 +51,7 @@ jobs:
         run: |
           version="${TAG#v}"
           grep -q "VERSION = \"$version\"" version.py
-          cp docs/LumaConductor-4.0.0-Quick-Start.pdf docs/LumaConductor-4.0.0-User-Guide.pdf files/
+          cp docs/LumaConductor-4.2.0-Quick-Start.pdf docs/LumaConductor-4.2.0-User-Guide.pdf files/
           (cd files && sha256sum LumaConductor-* > SHA256SUMS.txt)
           tail -n +3 "docs/Release-$version.md" > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then

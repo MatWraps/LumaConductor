@@ -19,8 +19,8 @@ exec python3 prism.py "$@"
 def build():
     files = {name: (HERE/name).read_bytes() for name in ASSETS}
     files["Instrument Accents Guide.md"] = (HERE/"Instrument Accents Guide.md").read_bytes()
-    for name in ("Auto-Generate.png", "Show-Rules.png", "Deep-Analysis.md", "Release-4.md", "Release-4.0.1.md", "Release-4.0.2.md", "Release-4.0.3.md", "Release-4.1.0.md", "Release-4.1.1.md", "Release-4.2.0.md", "Auto-Generate-4.md", "README.md", "AI-Director.png", "Luma-AI.png", "Prop-Timeline.png", "How-To.md", "Tree-Sampler.json", "LumaConductor-4.0.0-User-Guide.pdf",
-                 "LumaConductor-4.0.0-Quick-Start.pdf"):
+    for name in ("Auto-Generate.png", "Follow-the-Music.png", "Show-Check.png", "Correct-Analysis.png", "Instruments.png", "Problem-Report.png", "Show-Rules.png", "Deep-Analysis.md", "Release-4.md", "Release-4.0.1.md", "Release-4.0.2.md", "Release-4.0.3.md", "Release-4.1.0.md", "Release-4.1.1.md", "Release-4.2.0.md", "Auto-Generate-4.md", "README.md", "AI-Director.png", "Luma-AI.png", "Prop-Timeline.png", "How-To.md", "Tree-Sampler.json", "LumaConductor-4.2.0-User-Guide.pdf",
+                 "LumaConductor-4.2.0-Quick-Start.pdf"):
         files["docs/"+name] = (HERE/"docs"/name).read_bytes()
     with zipfile.ZipFile("LumaConductor-4.2.0-macOS.zip", "w") as z:
         for name, data in {**files, "Start LumaConductor.command": launcher}.items():

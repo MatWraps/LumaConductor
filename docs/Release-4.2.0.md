@@ -18,7 +18,7 @@ It works best after **Deep Analysis**. The Slow & Gentle style, your own effect 
 
 New shows from Auto Generate get a last pass. It is on by default. Turn off **Show finish** in Auto Generate to skip it. Shows made from your own effect rotation or favorite effects are left alone.
 
-- Before a drop, the house switches off from the outside in when there is room for it, then everything goes dark for one beat, or half a beat in slow songs. The drop lands at full strength. A chorus after a build keeps the trees, or the middle of the yard, lit.
+- Before a drop, the house switches off from the outside in when there is room for it, then everything goes dark for one beat, or half a beat in slow songs. The drop lands on time without a slow fade in. A chorus after a build keeps the trees, or the middle of the yard, lit.
 - Trees mirror each other or move at their own pace instead of showing three copies.
 - When a verse or chorus comes back, the trees get a different look.
 - Level meters stay off the trees, where they look like a bar graph.
@@ -45,3 +45,7 @@ The demo has more of the props people own: spinners, snowflakes, a wreath, candy
 ## Problem report
 
 **Settings → Problem report** collects the version, system, xLights status, prop counts and recent errors in one text you can read and copy. It leaves out names of songs, props, folders and people. Nothing is sent.
+
+## Guides
+
+The user guide, quick start and GitHub guides are updated for 4.2. They have new screenshots and new pages for Follow the music, Show check, corrections and Settings.

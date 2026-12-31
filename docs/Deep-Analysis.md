@@ -6,7 +6,10 @@
 2. Open **Settings** and choose folders for the Analysis Pack and saved analyses. Allow several GB of free space. A first install downloads external Python packages and models. Performance and GPU support vary by system.
 3. Open **Music → Deep analysis → Install Analysis Pack**. Once installed, choose **Analyze song**. Processing happens on this computer. You can keep using the standard analysis without installing the pack.
 4. Review the marked beats, bars and sections in the timeline. Listen to the first beat, a quiet passage and a drop. Drag a boundary to correct it, or restore detected sections. Manually changing BPM or offset replaces variable timing with a constant grid.
-5. In **Auto Generate → Advanced → Instruments**, choose a low density first. Assign the kick to the outline and melody to the trees. Turn other instruments off. Compare the result against the same section without instrument accents.
+5. In **Auto Generate → Advanced → Instruments**, choose a low density first. The kick starts on the outline, the snare on small props, the bass on the matrix, and voice and melody on the trees. Change one at a time and compare the same section.
+
+   ![Where each sound plays](Instruments.png)
+
 6. Review suggested words and sound cues. Disable mistakes, especially overlapping hits. For a live performance or medley, verify section labels and downbeats by ear.
 7. Choose timing tracks in Export. Open the XSQ in xLights to inspect the timing marks. Keep any accompanying clips with the sequence.
 
@@ -15,6 +18,8 @@ Drum hits come from an AI drum model that tells kick, snare, hi-hats, cymbals an
 ### Correct a mistake
 
 Choose **Correct…** next to **Analyze again**. A toolbar appears above the timeline, and the analysis rows become editable.
+
+![Correct mode with the timeline filling the window](Correct-Analysis.png)
 
 - **Sections:** drag an edge to move it. It snaps to the beat, and Shift turns that off. Double-click a section to rename it or type exact times. **Split at playhead** cuts one in two. **Merge into previous** removes a section and gives its time to its neighbor.
 - **Drum rows:** click a hit, or drag from an empty spot across several, then press Delete. Drag a single hit to move it. Double-click an empty spot to add one. It snaps to the strongest drum sound close by, and Shift turns that off. Zoom in first with Ctrl + wheel. Turn on more rows under **Timeline rows**.

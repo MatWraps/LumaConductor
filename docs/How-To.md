@@ -1,6 +1,6 @@
 # LumaConductor field guide
 
-[Downloads](../README.md) · [Quick start](LumaConductor-4.0.0-Quick-Start.pdf) · [Full illustrated guide](LumaConductor-4.0.0-User-Guide.pdf)
+[Downloads](../README.md) · [Quick start](LumaConductor-4.2.0-Quick-Start.pdf) · [Full illustrated guide](LumaConductor-4.2.0-User-Guide.pdf)
 
 ## Install and start
 
@@ -16,12 +16,12 @@ Open **Settings → Save locations → Browse**. Select a drive or Home, open a 
 
 For a new folder, type its full path directly in the Settings field and click Save. Changing a location leaves existing files where they are.
 
-**xLights not found?** Open **Settings → xLights**. A green dot means LumaConductor found it. If not, click **Browse for xLights…** and choose xLights.exe in the folder where you installed xLights.
+**xLights not found?** Open **Settings → xLights**. A green dot means LumaConductor found it. If not, on Windows click **Browse for xLights…** and choose xLights.exe in the folder where you installed xLights. On macOS and Linux, export an XSQ and open it in xLights yourself.
 
 ## Make a show in two minutes
 
 1. Leave **Demo neighborhood** and **Neon Drift** selected. The timeline starts empty so you can build by hand.
-2. Choose **Auto Generate → Main Stage → Generate 3 versions**. Press Space to play or pause. Compare A, B and C at the same moment.
+2. Choose **Auto Generate → Main Stage → Generate 3 versions**. Press Space to play or pause. Compare A, B and C at the same moment. The demo yard includes spinners, snowflakes, a wreath, candy canes and a singing tree cutout. The cutout does not move its mouth.
 3. Click a tree in the preview to target it. Drag an effect onto its timeline row. Click empty sky to return to the whole display.
 4. For a second approach, [download Tree-Sampler.json](Tree-Sampler.json) with GitHub's Download raw file button. Save your first design, then use **Advanced → Load design** with the demo layout and recording to see ten tree effects.
 5. Choose **Projects → Save snapshot**. Download a .luma copy to move the project between computers. It can contain your music and layout. Keep it out of public issue reports.
@@ -81,6 +81,9 @@ Load the recording, or choose **+ Animation** and set a duration and tempo for a
 - **Fix a misplaced drop.** Drag the boundary between sections. Hold Shift to ignore snapping. Double-click for exact times or select a section and press Delete to merge it. All three versions share the section map.
 - **Vary the chorus.** In Auto Generate pick a style and palette for each section. Lock clips you want to preserve before regenerating. Try the same palette on both choruses and raise intensity for the second.
 - **Check the show.** Click **Show check** for drops that land late, dead spots, fast flashing and unused props. Click a time to go there.
+
+![Show check with every measurement passed](Show-Check.png)
+
 - **Correct the beat.** Tap four steady beats or use ×2 or ÷2. Adjust Bass, Mid and Treble to emphasize different hits. Audio-driven effects need a recording.
 
 ## Edit the timeline
@@ -100,4 +103,6 @@ Drag the upper corners of a clip for fades. Double-click for precise times, curv
 
 **Recover** looks for autosaves on this computer. Load the same layout and recording first. For a blank timeline, place an effect or generate a take. If you cannot see a prop, check mute, solo and the layout import report. For missing clips, check whether the export folder moved.
 
-When reporting an issue, open **Settings → Problem report** and paste the text into your message. Add the export mode and a short set of steps using the demo. Remove personal paths and identifying details from screenshots.
+When reporting an issue, open **Settings → Problem report**, choose **Copy** and paste the text into your message. It leaves out names of songs, props, folders and people. Add the export mode and a short set of steps using the demo. Remove personal paths and identifying details from screenshots.
+
+![Problem report ready to copy](Problem-Report.png)

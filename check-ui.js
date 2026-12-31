@@ -28,10 +28,11 @@ function once(value) {
   return known.get(value);
 }
 // The song, the rules and the yard: what all three versions share.
-export function checkContext() {
+// A new version clears the props' own edits, so its check is stored as if there were none.
+export function checkContext(fresh = false) {
   const d = s.analysis?.deep;
   return hash([once(s.analysis?.hits), once(d?.sections), once(d?.beats), once(d?.downbeats), once(d?.silences), s.analysis?.bpm, s.master?.musicSections, !!s.silent, s.track?.duration, ruleState.active,
-    s.active?.map((x) => [x.name, x.role, x.points.length, place(x), x.settings])]);
+    s.active?.map((x) => [x.name, x.role, x.points.length, place(x), !fresh && Object.keys(x.settings || {}).length ? x.settings : null])]);
 }
 // Changes whenever something that affects the picture changes, so an old result is never shown as current.
 function stamp() {
