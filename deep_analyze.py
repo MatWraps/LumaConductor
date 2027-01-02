@@ -1415,13 +1415,25 @@ def motifs(other, bars, n_bars_min=3):
 
 # --------------------------------------------------------------------------- lyrics
 
+def lyrics_format(device):
+    """Number format for the lyrics model. Older cards, such as the GTX 10 series, cannot use float16."""
+    if device != "cuda":
+        return "int8"
+    import ctranslate2
+    offered = ctranslate2.get_supported_compute_types("cuda")
+    return next((kind for kind in ("float16", "int8") if kind in offered), "float32")
+
+
 def lyrics(vocals, model_name, device, activity, models_dir):
     import numpy as np
     import librosa
     from faster_whisper import WhisperModel
     y = librosa.resample(mono(vocals), orig_sr=SR, target_sr=16000).astype(np.float32)
     dev = "cuda" if device == "cuda" else "cpu"
-    model = WhisperModel(model_name, device=dev, compute_type="float16" if dev == "cuda" else "int8",
+    if dev == "cuda":
+        import torch    # also loads the NVIDIA files the lyrics model needs on Windows
+        torch.cuda.empty_cache()
+    model = WhisperModel(model_name, device=dev, compute_type=lyrics_format(dev),
                          download_root=models_dir)
     segments, _ = model.transcribe(y, language="en", word_timestamps=True, vad_filter=True,
                                    condition_on_previous_text=False, beam_size=5,

@@ -998,6 +998,7 @@ async function create() {
       models: session.active.map((m) => ({
         name: m.name,
         role: m.role,
+        deep: !!m.deep,
         count: m.points.length,
         program:
           native && m.program !== session.masterShow

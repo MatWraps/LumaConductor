@@ -41,7 +41,7 @@ ASSETS = {
     "tempo.js",
     "colors.js",
     "picker.js",
-    "mega.js",
+    "mega.js", "party.js",
     "sections.js",
     "fades.js",
     "recovery.js",

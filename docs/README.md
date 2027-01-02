@@ -1,5 +1,6 @@
 # LumaConductor 4 guides
 
+- [What’s new in 4.3](Release-4.3.0.md)
 - [What’s new in 4.2](Release-4.2.0.md)
 - [What’s new in 4.1.1](Release-4.1.1.md)
 - [What’s new in 4.1.0](Release-4.1.0.md)
@@ -7,6 +8,7 @@
 - [What’s new in 4.0.2](Release-4.0.2.md)
 - [Release notes and upgrade advice](Release-4.md)
 - [Auto Generate, Follow the music and reference styles](Auto-Generate-4.md)
+- [Street party effects](Street-Party.md)
 - [Check a show](Auto-Generate-4.md#check-the-show)
 - [Deep Analysis setup and corrections](Deep-Analysis.md)
 - [Route instrument accents](../Instrument%20Accents%20Guide.md)

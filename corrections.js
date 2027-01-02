@@ -79,6 +79,23 @@ export function hitCurve(events, n) {
   return out;
 }
 
+// The kicks heard straight from the song, with the user's deleted and added kicks applied.
+export function heardWith(heard, fix) {
+  if (!heard || !fix || (!fix.add.length && !fix.cut.length)) return heard;
+  const out = Float32Array.from(heard), n = out.length;
+  for (const t of fix.cut) {
+    const at = Math.round(t * FPS);
+    let f = Math.max(0, at - 3);
+    for (; f < n && f <= at + 3; f++) out[f] = 0;
+    for (; f < n && heard[f] <= heard[f - 1]; f++) out[f] = 0; // and the rest of its tail
+  }
+  for (const [t, v] of fix.add) {
+    const at = Math.round(t * FPS);
+    for (let j = 0; j < 10 && at + j < n; j++) if (at + j >= 0) out[at + j] = Math.max(out[at + j], Math.max(0.5, v) * 0.76 ** j);
+  }
+  return out;
+}
+
 // Change a light curve only where the hits changed. Other methods shape their curves
 // further, so rebuilding the whole song would alter lights the user never touched.
 export function patchCurve(old, before, after, n) {

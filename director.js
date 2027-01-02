@@ -114,7 +114,7 @@ export function addSparkleEnding(plan,a,frames){
   };
   const softEnd=average(end-24,end)<.55*average(start,end-24);
   const protectedTail=plan.clips.some(c=>c.end>start&&c.start<end&&
-    (c.effect>=92&&c.effect<=102||c.effect>=121||c.params?.["Rising fill"]))||
+    (c.effect>=92&&c.effect<=102||c.effect>=121&&c.effect<=127||c.params?.["Rising fill"]))||
     plan.directed?.notes?.trim()||plan.sectionPlan?.rows?.some(r=>r.end>start&&(r.style||r.color));
   // Never fade out early over music that is still playing at full strength.
   const takeover=softEnd&&!protectedTail&&!plan.follow;

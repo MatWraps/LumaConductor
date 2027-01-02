@@ -6,11 +6,11 @@ export const BLACKOUT = 127;
 const FPS = 40;
 const GENTLE = new Set(["Christmas Eve", "Midnight Snow", "Classic", "Winter", "Glacier", "Orchestral", "Noir"]);
 export const BARS = new Set([32, 39, 58, 59, 60]); // Level-meter looks. They read as a bar graph on a tree.
-export const isTreeLook = (id) => (id >= 16 && id <= 31) || (id >= 74 && id <= 83) || BARS.has(id);
+export const isTreeLook = (id) => (id >= 16 && id <= 31) || (id >= 74 && id <= 83) || (id >= 128 && id <= 144 && id !== 138) || BARS.has(id);
 // Effects that finish exactly at the end of their clip, or tell a story. Their timing is left alone.
-export const timed = (id) => (id >= 50 && id <= 57) || (id >= 92 && id <= 102) || id >= 121;
-export const LIVELY = [17, 16, 80, 18, 82, 28, 76, 75, 19, 22, 20, 78];
-export const CALM = [18, 80, 78, 17, 81, 16, 74, 83];
+export const timed = (id) => (id >= 50 && id <= 57) || (id >= 92 && id <= 102) || (id >= 121 && id <= 127);
+export const LIVELY = [17, 128, 139, 16, 131, 140, 80, 132, 18, 134, 82, 28, 133, 76, 75, 129, 141, 19, 22, 130, 142, 20, 78];
+export const CALM = [18, 137, 143, 80, 135, 78, 17, 81, 16, 74, 83];
 export const RIBBONS = { Strands: [[0, 2]], Wraps: [[0, 1.6]] };
 
 export const isGentle = (plan) =>

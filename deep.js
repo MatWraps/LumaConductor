@@ -3,7 +3,8 @@
 import { session as s } from "./session.js";
 import { $, info, update, draw, seek, clock, post } from "./app.js";
 import { refineAnalysis, validDeep, aiDrums, deepHits, gridFrom, summary, deepTracks, TRACKS } from "./deep-core.js";
-import { fixing, fixView, fixPicked, fixSummary, resetFixes, loadFixes, withFixes, setupCorrect } from "./correct.js";
+import { fixing, fixView, fixPicked, fixSummary, kickFixes, resetFixes, loadFixes, withFixes, setupCorrect } from "./correct.js";
+import { heardWith } from "./corrections.js";
 
 const LANES = [
   ["sections", "Sections", true],
@@ -87,6 +88,7 @@ export function applyDeep(d, { quiet = false } = {}) {
   delete s.master.stageSections;
   a.deep = d;
   a.hits = deepHits(d, frames);
+  a.heardFixed = heardWith(a.heard, kickFixes());
   a.key = null; // rebuild music sections from the analysis on the next update
   const grid = gridFrom(d);
   a.bpm = grid.bpm; a.offset = grid.offset;
@@ -114,6 +116,7 @@ function applyFixed(d, sections) {
     for (const c of [s.master, s.cfg, ...s.versions]) if (c) delete c.stageSections;
   a.deep = d;
   a.hits = deepHits(d, Math.ceil(s.track.duration * 40));
+  a.heardFixed = heardWith(a.heard, kickFixes());
   a.key = null;
   update();
   drawnKey = "";

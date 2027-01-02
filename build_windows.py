@@ -40,7 +40,7 @@ ASSETS = (
     "tempo.js",
     "colors.js",
     "picker.js",
-    "mega.js",
+    "mega.js", "party.js",
     "sections.js",
     "fades.js",
     "recovery.js",
@@ -69,7 +69,7 @@ def build():
     compiler = (
         Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     )
-    output = Path.cwd() / "LumaConductor-4.2.0-Setup.exe"
+    output = Path.cwd() / "LumaConductor-4.3.0-Setup.exe"
     with tempfile.TemporaryDirectory() as temp:
         archive = Path(temp) / "bundle.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:

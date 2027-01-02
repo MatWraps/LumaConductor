@@ -18,6 +18,7 @@ const unsaved = new Map();   // songs whose newest corrections are not on disk y
 export const fixing = () => on;
 export const fixView = () => preview;
 export const fixPicked = () => picked;
+export const kickFixes = () => doc?.fixes.hits?.kick;
 export const fixSummary = () => (doc ? describe(doc.fixes) : "");
 
 export function resetFixes() {

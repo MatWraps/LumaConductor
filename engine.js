@@ -3,6 +3,7 @@ import {signatures,signature,isReveal,revealDistance} from "./signature.js";
 import { parameters, spatial, spatialNames } from "./spatial.js";
 import { palettes, rotateColor } from "./colors.js";
 import { megaNames, megaPattern } from "./mega.js";
+import { partyNames, party, isParty } from "./party.js";
 import { level, defaults, fitFade } from "./fades.js";
 import { savedView, rotate3 } from "./conductor.js";
 import { hitBoost } from "./motion.js";
@@ -96,6 +97,7 @@ const fx = [
   "Laser curtain", "Crossed lasers", "Fan of light", "Laser cage", "Chasing beams", "Diamond pulse", "Turning frames", "Star portal", "Hex tunnel", "Traveling halo",
   ...signatures,
   "Blackout",
+  ...partyNames,
 ];
 const banks = {
   Show: [0, 10],
@@ -108,6 +110,7 @@ const banks = {
   Music: [58, 66],
   Stage: [66, 74],
   "Mega trees": [74, 84],
+  "Street party": [128, 145],
   "Whole house": [84, 92, 103, 113, 121, 128],
   "Story": [92,98],
   Signature: [113,127],
@@ -454,6 +457,7 @@ function parseLayout(text, max = MAX_LIGHTS) {
       prop.group = home;
       prop.enabled = enabled;
       prop.grid = grid;
+      prop.deep = type === "Custom" && num("Depth", 1) > 1;
       models.push(prop);
     } catch (err) {
       skipped.push(name + " · " + err.message);
@@ -766,6 +770,48 @@ function timeline(duration, cfg, env) {
     masterFade: fitFade(cfg.masterFade ?? defaults, frames),
   };
 }
+// The most beats a clip covers in any 16 frames (0.4 s), from the performed beats when the song has them.
+const pace = new WeakMap();
+function busiest(show, scene) {
+  const phase = show.phase;
+  if (!phase) return 16 / show.step;
+  let known = pace.get(phase);
+  if (!known) pace.set(phase, (known = new Map()));
+  const key = scene.start + "-" + scene.end;
+  let most = known.get(key);
+  if (most === undefined) {
+    most = 0;
+    for (let f = scene.start; f < scene.end; f++) {
+      const to = Math.min(f + 16, phase.length - 1);
+      if (to > f) most = Math.max(most, ((phase[to] - phase[f]) * 16) / (to - f));
+    }
+    known.set(key, most);
+  }
+  return most;
+}
+// The bass drum as a meter: up in two frames, then a smooth fall. Hits closer than 0.35 s count as one, even added by hand, so the gate never turns into flashing.
+const meters = new WeakMap(); // one per song and tempo
+export function kicks(show) {
+  const hits = show.heard || show.hits?.[0];
+  if (!hits) return null;
+  let known = meters.get(hits);
+  if (!known) meters.set(hits, (known = new Map()));
+  let meter = known.get(show.step);
+  if (!meter) {
+    meter = new Float32Array(hits.length);
+    for (let f = 0, last = -99; f < hits.length; f++) {
+      if (hits[f] <= (hits[f - 1] || 0) || (f - last < 14 && hits[f] < 2 * hits[last])) continue; // a pickup must not hide the real kick
+      // A softer hit counts when it lands one beat after the last one.
+      if (hits[f] < (abs(f - last - show.step) <= 3 ? 0.15 : 0.25)) continue;
+      last = f;
+      const top = 0.55 + 0.45 * Math.min(1, Math.max(hits[f], hits[f + 1] || 0));
+      for (let j = 0; j < 18 && f + j < hits.length; j++)
+        meter[f + j] = Math.max(meter[f + j], top * (j ? (1 - (j - 1) / 17) ** 1.6 : 0.6));
+    }
+    known.set(show.step, meter);
+  }
+  return meter;
+}
 const beam = (x, width) => Math.max(0, 1 - abs(fract(x + 0.5) - 0.5) / width);
 function renderLayer(
   m,
@@ -853,13 +899,16 @@ function renderLayer(
     power *
     Math.max(transition, Math.min(1, hit * 1.45)) *
     drive *
-    (gentle ? .96+.08*energy : .56 + .38 * energy + .35 * Math.max(hit, pulse));
+    // Steady keeps a layer from shaking with loud bass.
+    (opts.Steady === 1 ? .84+.05*energy : gentle ? .96+.08*energy : .56 + .38 * energy + .35 * Math.max(hit, pulse));
   const turn = (scene.source ?? index) % 2 ? -1 : 1,
     phase = beat * turn,
     shift = Math.floor(beat / 4 + 10000) % 4;
   const tree = m.role.startsWith("Tree"),
     grid = m.role !== "Outline",
     detail = tree || grid;
+  // Worked out once per layer, not once per light.
+  const street=isParty(scene.effect)?{flat:!grid,round:m.role==="Tree 360",b:local,line:0,rank,rate:scene.effect===129?busiest(show,scene)*abs(scene.speed||1):1,kick:kicks(show)?.[frame]??0,few:m.points.length<60,o:opts}:null;
   for (const p of m.points) {
     const { X, Y, r, angle, u, v, seed, line, theta, dist } = p;
     const az = m.role === "Tree 360" ? p.az : (u + 1) * 0.5;
@@ -871,6 +920,9 @@ function renderLayer(
     let reveal=1;
     if(scene.effect===127){
       // Blackout: k, lum and white stay at zero. Fades still ease into the dark.
+    }else if(street){
+      street.line=line;
+      [k,lum,white]=party(scene.effect,p,street);
     }else if(opening){
       const dx=(X-ox)*aspect,dy=Y-oy;
       const rx=dx*cs-dy*sn, ry=dx*sn+dy*cs;

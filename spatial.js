@@ -19,6 +19,7 @@ const width = ["Width", 0.04, 0.5, 0.01, 0.27],
     ["Origin Y", 0, 1, 0.01, 0.5],
   ];
 import { isReveal } from "./signature.js";
+import { partyFields } from "./party.js";
 export function fields(id) {
   let rows =
     {
@@ -64,7 +65,7 @@ export function fields(id) {
       67: [["Still wash",0,1,1,0],["Drift",0,1,.01,0]],
       120: [["Flicker",0,.4,.01,.16]],
       91: [["Trail", 0.1, 5, 0.1, 1.5]],
-    }[id] ||
+    }[id] || partyFields[id] ||
     (isReveal(id) && [...origin,["Turns",0,3,.05,id===126?0:.95],["Inward",0,1,1,0],["Tilt",0,180,1,0],["Echo",0,1,.05,.45],
       ["Width",.01,.085,.005,.033],["Aspect",.25,5,.05,1],
       ...(id===122?[["Points",4,9,1,5]]:[])]) ||
@@ -93,6 +94,7 @@ export function fields(id) {
     ...rows,
     ["Light level", 0, 2, 0.01, 1],
     ["Color offset", 0, 4, 0.05, 0],
+    ["Steady", 0, 1, 1, 0],
   ];
 }
 export function validateParams(o) {

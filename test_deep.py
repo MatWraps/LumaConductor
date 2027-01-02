@@ -90,6 +90,20 @@ class GraphicsFallbackTest(unittest.TestCase):
             deep_analyze.with_processor(lambda d: job("cuda"), "cpu", "Separation")
 
 
+class LyricsFormatTest(unittest.TestCase):
+    def test_older_cards_stay_on_the_card(self):
+        import types
+        import deep_analyze
+        for offered, want in (({"float32", "int8", "int8_float32"}, "int8"),
+                              ({"float32"}, "float32"),
+                              ({"float32", "float16", "int8"}, "float16")):
+            fake = types.SimpleNamespace(get_supported_compute_types=lambda device, o=offered: o)
+            with patch.dict("sys.modules", ctranslate2=fake):
+                self.assertEqual(deep_analyze.lyrics_format("cuda"), want)
+        with patch.dict("sys.modules", ctranslate2=None):     # the processor never needs to ask
+            self.assertEqual(deep_analyze.lyrics_format("cpu"), "int8")
+
+
 class VersionTest(unittest.TestCase):
     def test_order(self):
         self.assertTrue(version.newer("3.1.0", "3.1.0-beta.1"))

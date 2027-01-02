@@ -101,6 +101,7 @@ function hitBoost(hits, mix, f) {
 
 function listen(buffer, analysis) {
   analysis.hits = detectHits(buffer, Math.ceil(buffer.duration * 40));
+  analysis.heard = analysis.hits[0]; // Deep Analysis replaces hits and can miss kicks under a loud bass line
   const input = buffer.getChannelData(0),
     rate = buffer.sampleRate;
   const bins = 16,
@@ -494,6 +495,7 @@ function score(show, analysis) {
   show.attack = music.attack;
   show.response = analysis.silent ? 0 : clamp((cfg.dynamics ?? 0) / 100);
   show.hits = analysis.hits;
+  show.heard = analysis.heardFixed || analysis.heard;
   // Show Rules shape brightness and white light around the song's sections.
   show.rules = analysis.silent ? null : compileRules(ruleState.active, show, analysis);
   const gainSum = new Float64Array(frames + 1);

@@ -10,6 +10,7 @@ import {
   sin,
   TAU,
   demoLayout,
+  kicks,
 } from "./engine.js";
 import {
   score,
@@ -47,6 +48,7 @@ assert(
   "serpentine and gaps",
 );
 assert(layout.models[2].points[1].u === -1, "cone projection");
+assert(layout.models.map((m) => m.deep).join() === "false,false,true", "3D custom models are marked for export");
 const props = parseLayout(
   '<xrgb><models>' +
     '<model name="Arch" DisplayAs="Arches" NumArches="2" NodesPerArch="5" X2="100"/>' +
@@ -614,6 +616,70 @@ for (const name of megaNames) {
     assert(changed, name + " movement on " + tree.role);
   }
 }
+import { partyNames, party, partyFields, isParty } from "./party.js";
+import { fields as partyOptions } from "./spatial.js";
+import { isTreeLook, timed } from "./finish.js";
+assert(fx[127] === "Blackout" && fx[128] === partyNames[0], "older shows keep their effect numbers");
+prepare(props.models);
+for (const [n, name] of partyNames.entries()) {
+  const id = fx.indexOf(name);
+  assert(id === 128 + n && isParty(id) && !timed(id) && isTreeLook(id) === (name !== "Runway dashes"), name + " is listed");
+  assert(partyFields[id].every(([key]) => partyOptions(id).some((f) => f[0] === key)), name + " has its settings");
+  for (const [m, round, flat] of [[panels[0], true, false], [panels[1], false, false], [props.models[0], false, true]]) {
+    let high = 0;
+    // Forward and reversed, over 40 beats, at 40 frames a second and 138 BPM.
+    for (const way of [1, -1]) for (let f = 0; f < 700; f += 1) {
+      const b = (way * f * 138) / 2400;
+      let sum = 0;
+      for (const p of m.points) {
+        const v = party(id, p, { flat, round, b, line: p.line, rank: 1, o: {} });
+        assert(v.length === 3 && v.every(Number.isFinite), name + " finite channels");
+        sum += Math.min(1, Math.max(0, v[1]) + Math.max(0, v[2]));
+      }
+      sum /= m.points.length;
+
+      high = Math.max(high, sum);
+    }
+    assert(high > 0.03, name + " lights up");
+  }
+}
+{
+  const at = (id, b, q = {}) => party(id, { u: 0, v: 0.5, az: 0.5, X: 0.5, Y: 0.5, seed: 0.3, ...q.p }, { flat: false, round: true, b, line: 0, ...q });
+  // Real black between shapes on big props.
+  let dark = 0;
+  for (let i = 0; i < 100; i++) dark += at(138, 1, { flat: true, line: i / 99 })[1] === 0;
+  assert(dark > 30, "dashes leave real black");
+  // Polka pop never changes more than 3 times a second, however fast the song.
+  for (const speed of [1, 2.3, 4, 9]) {
+    const rate = speed * 0.4;
+    let turns = 0;
+    for (let f = 1; f < 400; f++) turns += at(129, (f * speed) / 40, { rate })[0] !== at(129, ((f - 1) * speed) / 40, { rate })[0];
+    assert(turns <= 30, "calm color changes at " + speed);
+  }
+  // A dash carries its white tip in front, both ways, and has one color across the seam.
+  const tip = (b) => { let w = 0, mid = 0, n = 0, all = 0; for (let i = 0; i < 400; i++) { const v = at(138, b, { flat: true, line: i / 400, o: { Dashes: 1, Length: 0.3 } }); w += v[2] * i; mid += v[2]; n += v[1] * i; all += v[1]; } return w / mid - n / all; };
+  assert(tip(1.5) > 0 && tip(-1.5) < 0 && tip(0) > 0 && tip(-0) < 0, "dash tip leads, from the first frame");
+  assert(at(138, 3.6, { p: { az: 0.999 } })[0] === at(138, 3.6, { p: { az: 0.001 } })[0], "no seam in a dash");
+  // Hearts leave before they return: no large step between two frames.
+  const sum = (b) => { let t = 0; for (let i = 0; i < 900; i++) t += Math.min(1, at(136, b, { p: { u: ((i % 15) / 7) - 1, v: Math.floor(i / 15) / 59, seed: 0 } })[1]); return t / 900; };
+  // Gate 2: the doors stand further apart right after a kick, and never shut fully.
+  const wide = (kick) => { let n = 0; for (let i = 0; i < 100; i++) n += at(133, 1, { kick, o: { Gate: 2 }, p: { v: i / 99, u: 0.3 } })[1] > 0.02 || at(133, 1, { kick, o: { Gate: 2 }, p: { v: i / 99, u: -0.3 } })[1] > 0.02; return n; };
+  assert(wide(0) > 5 && wide(1) > wide(0) * 2, "gate opens on the kick " + wide(0) + " " + wide(1));
+  // New looks: nothing jumps between two frames at 138 BPM, forward or reversed. Halos and balls meet at the back.
+  for (const id of [139, 140, 141, 142, 143, 144]) for (const way of [1, -1]) {
+    const view = (f) => { const v = []; for (let i = 0; i < 300; i++) { const a = (i % 15) / 15; v.push(at(id, (way * f * 138) / 2400, { p: { az: a, u: Math.sin((a - 0.5) * Math.PI * 2), v: Math.floor(i / 15) / 19 } })); } return v; };
+    let old = view(0), jump = 0;
+    for (let f = 1; f < 700; f++) { const now = view(f); jump = Math.max(jump, now.reduce((n, v, i) => n + Math.abs(Math.min(1, v[1]) - Math.min(1, old[i][1])), 0) / 300); old = now; }
+    assert(jump < 0.2, fx[id] + " moves without popping " + jump.toFixed(2));
+    for (const b of [0.3, 2.7]) assert(Math.abs(at(id, b, { p: { az: 0.9999, u: 0 } })[1] - at(id, b, { p: { az: 0.0001, u: 0 } })[1]) < 0.05 || id === 141, fx[id] + " has no seam");
+  }
+  // The zigzag is only the ribbon unless the beam is switched on.
+  const beams = (o) => { let n = 0; for (let i = 0; i < 400; i++) n += at(131, 9, { o, p: { u: (i % 20) / 10 - 1, v: Math.floor(i / 20) / 19 } })[0] === 0.5; return n; };
+  assert(beams({}) === 0 && beams({ Beam: 1 }) > 0, "zigzag beam is off by default");
+  let last = sum(0), worst = 0;
+  for (let f = 1; f < 1400; f++) { const v = sum(f / 17); worst = Math.max(worst, Math.abs(v - last)); last = v; }
+  assert(worst < 0.03, "hearts drift without popping " + worst.toFixed(3));
+}
 import { groups, rotateColor } from "./colors.js";
 const namesInGroups = Object.values(groups).flat();
 assert(
@@ -884,6 +950,11 @@ import {ownSections} from "./stage.js";
     drops:[25],builds:[{start:20,end:25,riser:true,roll:true,drop:25}],
     events:{kick:[[1,.9],[2,.8],[2,.5],[3,.7]],snare:[[1.5,.6]],hats:[[1,.5],[4,.6]],cymbals:[[4,.6]],toms:[]},
     curves:{energy:{mix:Array(1600).fill(90),drums:Array.from({length:1600},(_,i)=>i===402?200:0)},hits:[Array(1600).fill(0),Array(1600).fill(0),Array(1600).fill(0)]}};
+  {const heard=new Float32Array(200);for(let j=0;j<8;j++)heard[40+j]=heard[80+j]=.8*.76**j;
+  const f=fix.heardWith(heard,{cut:[1],add:[[3,.6]]});
+  assert(f.slice(35,60).every(v=>v===0)&&f[80]===heard[80]&&f[120]>.5&&fix.heardWith(heard,undefined)===heard,"kick corrections reach the heard kicks");}
+  {const heard=new Float32Array(200);heard[40]=.8;heard[60]=.2;
+  assert(kicks({heard,step:20})[60]>0&&kicks({heard,step:30})[60]===0&&kicks({heard,step:20})[60]>0,"a soft kick counts only at the song's own tempo");}
   base.curves.hits=["kick","snare","hats"].map(k=>fix.hitCurve(base.events[k],1600));
   const before=JSON.stringify(base), none=fix.noFixes(), times=(d,k)=>d.events[k].map(h=>h[0]).join();
   assert(fix.correct(base,none)===base&&fix.isEmpty(none),"no corrections change nothing");

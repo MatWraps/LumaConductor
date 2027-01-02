@@ -23,11 +23,16 @@ def translate(cue, model):
     key = cue.get("effectName")
     if key not in CATALOG:
         raise ValueError(f"No editable mapping for {key!r}. Use Exact export.")
-    name, template = CATALOG[key]
+    name, template, *deep = CATALOG[key]
+    # xLights unrolls a 3D custom model into a very wide strip, where small shapes get lost.
+    # Those models have their own settings and are drawn as they look from the street.
+    deep = deep if model.get("deep") is True and model.get("role") != "Outline" else []
+    if deep:
+        name, template = deep
     rate = cue.get("speed", 1)
     repeats = min(100, max(0.01, cue.get("sweepCycles", 2 * rate)))
     options = template.format(
-        speed=min(50, max(1, round(22 * rate))),
+        speed=min(30 if name == "Circles" else 50, max(1, round(22 * rate))),
         cycles=f"{repeats:.2f}",
         rate=f"{10 * rate:.1f}",
     )
@@ -50,7 +55,12 @@ def translate(cue, model):
         }.get(key, "Left-Right")
         name = "SingleStrand"
         options = f"E_NOTEBOOK_SSEFFECT_TYPE=Chase,E_CHOICE_SingleStrand_Colors=Palette,E_CHOICE_Chase_Type1={direction},E_SLIDER_Number_Chases=2,E_SLIDER_Color_Mix1=35,E_TEXTCTRL_Chase_Rotations={2 * rate:.2f}"
-    settings = [options] if options else []
+    # A spectrum has no room on a line of lights and would light it solid. The level runs along it instead.
+    if model.get("role") == "Outline" and key in ("Spectrum", "Equalizer", "Beat bounce"):
+        options = "E_CHOICE_VUMeter_Type=Intensity Wave,E_SLIDER_VUMeter_Bars=20"
+    settings = ["B_CHOICE_BufferStyle=Per Preview"] if deep else []
+    if options:
+        settings.append(options)
     if "target" in cue:
         method = {
             "Replace": "Normal",

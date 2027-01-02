@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 import json
+import re
 import prism
 from prism import Project
 
@@ -346,6 +347,50 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(prism.xlights_place("\\\\Smith-PC\\x\\xLights.exe"), "on a network folder")
         self.assertIs(facts["xlights"]["missing"], True)
         self.assertEqual(facts["pack"], "ready, graphics: nvidia")
+
+    def test_3d_models_are_drawn_from_the_street(self):
+        translate = prism.write_native.__globals__["translate"]
+        cue = {"effectName": "Star", "target": "All", "blend": "Replace"}
+        flat = translate(cue, {"name": "x", "role": "Tree 360"})[1]
+        deep = translate(cue, {"name": "x", "role": "Tree 360", "deep": True})[1]
+        self.assertNotIn("BufferStyle", flat)
+        self.assertTrue(deep.startswith("B_CHOICE_BufferStyle=Per Preview,E_"))
+        self.assertNotIn("BufferStyle", translate(dict(cue, effectName="Ribbons"), {"name": "x", "role": "Tree 360", "deep": True})[1])
+        self.assertNotIn("BufferStyle", translate(cue, {"name": "x", "role": "Outline", "deep": True})[1])
+
+    def test_every_editable_mapping_can_be_filled_in(self):
+        g = prism.write_native.__globals__
+        for key, entry in g["CATALOG"].items():
+            self.assertIn(len(entry), (2, 4), key)
+            for deep in (False, True):
+                name, settings = g["translate"]({"effectName": key, "speed": 3}, {"name": "x", "role": "Tree 360", "deep": deep})
+                self.assertTrue(name)
+                self.assertNotRegex(settings, r"[{}]", key)
+
+    def test_editable_settings_stay_in_range(self):
+        g = prism.write_native.__globals__
+        speed = lambda key, rate: int(re.search(r"_Speed=(\d+)", g["translate"]({"effectName": key, "speed": rate}, {"name": "x", "role": "Tree 360"})[1])[1])
+        self.assertEqual([speed("Orbit", 1), speed("Orbit", 3), speed("Snow spin", 3)], [22, 30, 50])
+
+    @unittest.skipUnless(Path(r"C:\Program Files\xLights\effectmetadata").is_dir(), "xLights is not installed")
+    def test_settings_match_the_installed_xlights(self):
+        g, known = prism.write_native.__globals__, {}
+        for f in Path(r"C:\Program Files\xLights\effectmetadata").glob("*.json"):
+            data = json.loads(f.read_text("utf8"))
+            if "effectName" in data:
+                known[data["effectName"]] = {p["id"]: p for p in data.get("properties", []) if "id" in p}
+        for key in g["CATALOG"]:
+            for deep in (False, True):
+                for rate in (0.1, 1, 3):
+                    name, text = g["translate"]({"effectName": key, "speed": rate}, {"name": "x", "role": "Tree 360", "deep": deep})
+                    for item in filter(lambda t: t.startswith("E_") and "NOTEBOOK" not in t, text.split(",")):
+                        field, value = item.split("=", 1)
+                        p = known[name][field.split("_", 2)[2]]
+                        if p.get("options"):
+                            self.assertIn(value, p["options"], (key, item))
+                        elif "min" in p and "max" in p:
+                            d = p.get("divisor") or 1
+                            self.assertTrue(p["min"] / d <= float(value) <= p["max"] / d, (key, item))
 
     def test_blackout_becomes_the_off_effect(self):
         cue = {"effectName": "Blackout", "target": "All", "blend": "Replace"}
